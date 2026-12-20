@@ -1,0 +1,46 @@
+{
+  "name": "sudu-production-order-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production Order Dashboard — SuDu AI full-stack pre-task",
+  "author": "Muhammad Adil <adilm0616@gmail.com>",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c yellow,cyan \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "build": "npm run build --workspaces --if-present",
+    "start": "npm run start --workspace backend",
+    "seed": "npm run seed --workspace backend --",
+    "seed:reset": "npm run seed --workspace backend -- --reset",
+    "migrate": "npm run migrate --workspace backend",
+    "test": "npm run test --workspaces --if-present",
+    "test:backend": "npm run test --workspace backend",
+    "test:frontend": "npm run test --workspace frontend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint . && prettier --check .",
+    "lint:fix": "eslint . --fix && prettier --write .",
+    "format": "prettier --write .",
+    "hash-password": "npm run hash-password --workspace backend --"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "concurrently": "^10.0.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vue-eslint-parser": "^10.5.1"
+  }
+}

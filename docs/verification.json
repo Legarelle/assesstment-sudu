@@ -1,0 +1,436 @@
+{
+  "checkedAt": "2026-12-18T14:15:14.545Z",
+  "browser": "Microsoft Edge headless (playwright-core)",
+  "axeVersion": "4.14.1",
+  "checks": {
+    "noSwitcherOnLogin": true,
+    "noDataThemeAttribute": true,
+    "initialPanel": {
+      "classes": ["login-card"],
+      "signinInert": false,
+      "registerInert": true,
+      "socialInert": true,
+      "toggleLeftInert": true,
+      "toggleRightInert": false,
+      "registerOpacity": "0",
+      "socialOpacity": "0",
+      "signinTransform": "none",
+      "toggleWrapTransform": "none",
+      "toggleWrapRadius": "180px 0px 0px 120px",
+      "focusedId": "",
+      "focusedClass": "",
+      "focusedText": "Skip to sign inSign In Use your manager account to open the Production Order Dashboard. Username or emailPassword Sign In Demo account: manager / manager123 — demo only. Create an account Sign in with Google or GitHub Create Account Register with your name, email, and a password to open the Production Order Dashboard. NameEmailPassword Create Account Back to sign in Social Sign In Continue with your Google or GitHub account to open the Production Order Dashboard. Sign in with GoogleSign in with GitHub Back to sign in Welcome Back! Already have your manager credentials? Return to the password sign-in form. Sign In Hello, Manager! Create an account or continue with your Google or GitHub account to access the production order queue. Create Account Social Sign In"
+    },
+    "initialToggleButtons": ["Create Account", "Social Sign In"],
+    "initialMobileActions": ["Create an account", "Sign in with Google or GitHub"],
+    "loginOpenTabWalk": [
+      {
+        "tag": "a",
+        "id": "",
+        "cls": "skip-link",
+        "text": "Skip to sign in",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "login-username",
+        "cls": "login-field__input",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "login-password",
+        "cls": "login-field__input login-field__input--with-action",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-field__toggle",
+        "text": "",
+        "label": "Show password"
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-submit",
+        "text": "Sign In",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-toggle-button",
+        "text": "Create Account",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-toggle-button",
+        "text": "Social Sign In",
+        "label": ""
+      },
+      {
+        "tag": "body",
+        "id": "",
+        "cls": "",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "cls": "skip-link",
+        "text": "Skip to sign in",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "login-username",
+        "cls": "login-field__input",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "login-password",
+        "cls": "login-field__input login-field__input--with-action",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-field__toggle",
+        "text": "",
+        "label": "Show password"
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-submit",
+        "text": "Sign In",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-toggle-button",
+        "text": "Create Account",
+        "label": ""
+      }
+    ],
+    "hiddenPanelsReachableOnOpen": false,
+    "socialPanelState": {
+      "classes": ["login-card", "is-social"],
+      "signinInert": true,
+      "registerInert": true,
+      "socialInert": false,
+      "toggleLeftInert": false,
+      "toggleRightInert": true,
+      "registerOpacity": "0",
+      "socialOpacity": "1",
+      "signinTransform": "matrix(1, 0, 0, 1, 480, 0)",
+      "toggleWrapTransform": "matrix(1, 0, 0, 1, -480, 0)",
+      "toggleWrapRadius": "0px 180px 120px 0px",
+      "focusedId": "",
+      "focusedClass": "social-btn",
+      "focusedText": "Sign in with Google"
+    },
+    "socialButtons": ["Sign in with Google", "Sign in with GitHub"],
+    "unconfiguredGoogleNotice": "Google sign-in is not configured yet. Add the Google OAuth client ID and secret to the API environment, then restart the server.",
+    "registerPanelState": {
+      "classes": ["login-card", "is-register"],
+      "signinInert": true,
+      "registerInert": false,
+      "socialInert": true,
+      "toggleLeftInert": false,
+      "toggleRightInert": true,
+      "registerOpacity": "1",
+      "socialOpacity": "0",
+      "signinTransform": "matrix(1, 0, 0, 1, 480, 0)",
+      "toggleWrapTransform": "matrix(1, 0, 0, 1, -480, 0)",
+      "toggleWrapRadius": "0px 180px 120px 0px",
+      "focusedId": "register-name",
+      "focusedClass": "login-field__input",
+      "focusedText": ""
+    },
+    "registerLabels": {
+      "title": "Create Account",
+      "name": "Name",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Create Account",
+      "hasTermsCheckbox": false,
+      "hasBackSwitch": "Back to sign in"
+    },
+    "registerTabWalk": [
+      {
+        "tag": "input",
+        "id": "register-email",
+        "cls": "login-field__input",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "register-password",
+        "cls": "login-field__input login-field__input--with-action",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-field__toggle",
+        "text": "",
+        "label": "Show password"
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-submit",
+        "text": "Create Account",
+        "label": ""
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "cls": "login-toggle-button",
+        "text": "Sign In",
+        "label": ""
+      },
+      {
+        "tag": "body",
+        "id": "",
+        "cls": "",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "cls": "skip-link",
+        "text": "Skip to sign in",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "register-name",
+        "cls": "login-field__input",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "register-email",
+        "cls": "login-field__input",
+        "text": "",
+        "label": ""
+      },
+      {
+        "tag": "input",
+        "id": "register-password",
+        "cls": "login-field__input login-field__input--with-action",
+        "text": "",
+        "label": ""
+      }
+    ],
+    "hiddenPanelsReachableOnRegister": false,
+    "registerValidation": {
+      "nameError": "Name is required.",
+      "emailError": "Email is required.",
+      "passwordError": "Password is required.",
+      "nameInvalid": "true",
+      "nameDescribedBy": "register-name-error",
+      "focusedId": "register-name"
+    },
+    "registeredAndSignedIn": {
+      "heading": "Production Orders",
+      "userChip": "Jane Doe",
+      "bodyBg": "rgb(255, 214, 10)",
+      "tableVisible": true,
+      "registerPanelGone": true
+    },
+    "duplicateEmail": {
+      "emailError": "An account with this email already exists.",
+      "emailInvalid": "true",
+      "focusedId": "register-email",
+      "alertShown": false,
+      "stillOnRegister": true
+    },
+    "registeredEmailLogin": {
+      "heading": "Production Orders",
+      "userChip": "e2e.1797603314545@example.com",
+      "ordersLoaded": true
+    },
+    "loginErrorText": "Invalid username or password.",
+    "managerLogin": {
+      "heading": "Production Orders",
+      "userChip": "manager",
+      "bodyBg": "rgb(255, 214, 10)",
+      "hasSwitcher": false,
+      "hasDataTheme": false,
+      "overflowX": false
+    },
+    "errorStateText": "Production orders could not be loaded Something went wrong on the server. TRY AGAIN",
+    "mobileLogin": {
+      "signinDisplay": "flex",
+      "registerDisplay": "none",
+      "socialDisplay": "none",
+      "toggleWrapDisplay": "none",
+      "switches": ["Create an account", "Sign in with Google or GitHub"],
+      "overflowX": false
+    },
+    "mobileRegister": {
+      "signinDisplay": "none",
+      "registerDisplay": "flex",
+      "visibleControls": [
+        "register-name",
+        "register-email",
+        "register-password",
+        "login-field__toggle",
+        "login-submit",
+        "login-switch"
+      ],
+      "focusedId": "register-name",
+      "overflowX": false
+    },
+    "mobileSocial": {
+      "signinDisplay": "none",
+      "socialDisplay": "flex",
+      "buttons": ["Sign in with Google", "Sign in with GitHub"],
+      "overflowX": false
+    },
+    "mobileDashboard": {
+      "heading": "Production Orders",
+      "bodyBg": "rgb(255, 214, 10)",
+      "overflowX": false,
+      "hasSwitcher": false
+    }
+  },
+  "styles": {},
+  "axe": {
+    "login": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 4
+        }
+      ]
+    },
+    "loginSocial": {
+      "passes": 32,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ]
+    },
+    "loginRegister": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginRegisterValidation": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginRegisterDuplicate": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "dashboard": {
+      "passes": 47,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 9
+        }
+      ]
+    },
+    "createOrderDialog": {
+      "passes": 26,
+      "violations": [],
+      "incomplete": []
+    },
+    "emptyState": {
+      "passes": 38,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 5
+        }
+      ]
+    },
+    "errorState": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 5
+        }
+      ]
+    },
+    "loginMobile": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": []
+    },
+    "loginRegisterMobile": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": []
+    },
+    "loginSocialMobile": {
+      "passes": 32,
+      "violations": [],
+      "incomplete": []
+    },
+    "dashboardMobile": {
+      "passes": 44,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 17
+        }
+      ]
+    }
+  },
+  "consoleErrors": [
+    "desktop console: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "desktop console: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "desktop console: Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "desktop console: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "desktop console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "mobile console: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+}

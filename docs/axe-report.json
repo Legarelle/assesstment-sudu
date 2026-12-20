@@ -1,0 +1,118 @@
+{
+  "checkedAt": "2026-12-18T14:15:14.545Z",
+  "browser": "Microsoft Edge headless (playwright-core)",
+  "axeVersion": "4.14.1",
+  "note": "axe-core results for the Shop Floor build with registration: passes count, violations, and incomplete items per view.",
+  "views": {
+    "login": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 4
+        }
+      ]
+    },
+    "loginSocial": {
+      "passes": 32,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ]
+    },
+    "loginRegister": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginRegisterValidation": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginRegisterDuplicate": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "dashboard": {
+      "passes": 47,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 9
+        }
+      ]
+    },
+    "createOrderDialog": {
+      "passes": 26,
+      "violations": [],
+      "incomplete": []
+    },
+    "emptyState": {
+      "passes": 38,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 5
+        }
+      ]
+    },
+    "errorState": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 5
+        }
+      ]
+    },
+    "loginMobile": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": []
+    },
+    "loginRegisterMobile": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": []
+    },
+    "loginSocialMobile": {
+      "passes": 32,
+      "violations": [],
+      "incomplete": []
+    },
+    "dashboardMobile": {
+      "passes": 44,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 17
+        }
+      ]
+    }
+  }
+}

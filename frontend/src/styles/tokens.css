@@ -1,0 +1,140 @@
+/*
+ * Design tokens — Shop Floor (neo-brutalist).
+ * All visual values live here so the style can be tweaked in one place; components consume
+ * these custom properties only.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Type scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: clamp(2rem, 1.35rem + 2.2vw, 2.75rem);
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.55;
+  --tracking-wide: 0.08em;
+  --tracking-wider: 0.14em;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout */
+  --content-max: 1240px;
+  --page-gutter: clamp(1rem, 3vw, 2rem);
+
+  /* Dashboard palette: safety yellow, black rules, hard offset shadows */
+  --color-bg-elevated: #fff3b0;
+  --color-surface: #ffffff;
+  --color-surface-raised: #fff6c9;
+  --color-surface-hover: #fff0a6;
+  --color-border: #111111;
+  --color-border-strong: #111111;
+  --color-text: #111111;
+  --color-text-muted: #332e1f;
+  --color-text-faint: #4a4230;
+  --color-accent: #ff4d1f;
+  --color-accent-strong: #ff6a38;
+  --color-accent-ink: #111111;
+  --color-accent-soft: #ffe2d6;
+  --color-amber-text: #111111;
+  --color-warning: #8a4b00;
+  --color-warning-text: #6f3d00;
+  --color-warning-border: #8a4b00;
+  --color-warning-soft: #fff1a8;
+  --color-pending-bg: #fff1a8;
+  --color-pending-border: #111111;
+  --color-pending-text: #111111;
+  --color-success: #0b8a43;
+  --color-success-text: #0b7a3d;
+  --color-success-soft: #d9f7e3;
+  --color-success-border: #0b8a43;
+  --color-danger: #d61f1f;
+  --color-danger-text: #b31515;
+  --color-danger-soft: #ffe3e0;
+  --color-danger-border: #d61f1f;
+  --color-danger-solid: #b31515;
+  --color-danger-solid-hover: #8f1010;
+  --color-danger-solid-ink: #ffffff;
+  --color-focus: #0047ff;
+  --color-backdrop: rgba(17, 17, 17, 0.72);
+  --row-overdue-bg: #ffe3e0;
+  --row-due-soon-bg: #fff1a8;
+  --card-overdue-tint: #ffe3e0;
+  --card-due-soon-tint: #fff1a8;
+  --accent-glow: #111111;
+  --brand-glow: rgba(17, 17, 17, 0.2);
+  --skeleton-sheen: rgba(17, 17, 17, 0.12);
+
+  /* Form and surface treatment */
+  --border-width: 2px;
+  --page-bg: #ffd60a;
+  --page-bg-image: radial-gradient(rgba(17, 17, 17, 0.16) 1.5px, transparent 1.6px);
+  --page-bg-size: 20px 20px;
+  --surface-sheen: none;
+  --heading-transform: uppercase;
+  --heading-letter-spacing: 0.01em;
+  --heading-leading: 1.05;
+  --button-transform: uppercase;
+  --button-tracking: 0.04em;
+
+  /* Typography */
+  --font-display: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+  --font-body: 'Work Sans Variable', 'Work Sans', 'Segoe UI', sans-serif;
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-pill: 0;
+  --shadow-card: 5px 5px 0 #111111;
+  --shadow-dialog: 10px 10px 0 #111111;
+  --shadow-toast: 5px 5px 0 #111111;
+
+  /* Login page: Shop Floor tokens; only the panel slide animation comes from the mockup */
+  --login-radius: var(--radius-lg);
+  --login-surface: var(--color-surface);
+  --login-ink: var(--color-text);
+  --login-ink-soft: var(--color-text-muted);
+  --login-field: var(--color-bg-elevated);
+  --login-field-border: var(--color-border);
+  --login-field-focus-bg: var(--color-surface);
+  --login-panel-from: #111111;
+  --login-panel-to: #111111;
+  --login-on-panel: var(--page-bg);
+  --login-submit-bg: var(--color-accent);
+  --login-submit-ink: var(--color-accent-ink);
+  --login-submit-hover: var(--color-accent-strong);
+  --login-error: var(--color-danger-text);
+  --login-error-soft: var(--color-danger-soft);
+  --login-error-border: var(--color-danger-border);
+  --login-focus: var(--color-focus);
+  --login-shadow: var(--shadow-dialog);
+  --login-toggle-hover-bg: var(--color-surface-hover);
+  --login-social-bg: var(--color-surface);
+  --login-social-hover: var(--color-surface-hover);
+  --login-social-ink: var(--color-text);
+  --login-social-border: var(--color-border-strong);
+}

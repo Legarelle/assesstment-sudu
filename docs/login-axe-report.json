@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2026-12-18T14:15:14.545Z",
+  "browser": "Microsoft Edge headless (playwright-core)",
+  "axeVersion": "4.14.1",
+  "url": "http://localhost:5173/",
+  "note": "axe-core results for the Shop Floor login screen: sign-in, social panel, create-account panel, validation/duplicate states, and narrow-screen views.",
+  "views": {
+    "login": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 4
+        }
+      ]
+    },
+    "loginSocial": {
+      "passes": 32,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ]
+    },
+    "loginRegister": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginRegisterValidation": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginRegisterDuplicate": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    "loginMobile": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": []
+    },
+    "loginRegisterMobile": {
+      "passes": 36,
+      "violations": [],
+      "incomplete": []
+    },
+    "loginSocialMobile": {
+      "passes": 32,
+      "violations": [],
+      "incomplete": []
+    }
+  }
+}
