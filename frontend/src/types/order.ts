@@ -22,6 +22,21 @@ export const ORDER_UNITS = [
 ] as const;
 export type OrderUnit = (typeof ORDER_UNITS)[number];
 
+export const DOCUMENT_MIME_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+] as const;
+export type DocumentMimeType = (typeof DOCUMENT_MIME_TYPES)[number];
+
+export interface OrderAttachment {
+  fileName: string;
+  mimeType: DocumentMimeType;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
 export interface Order {
   id: string;
   productName: string;
@@ -36,6 +51,7 @@ export interface Order {
   completedBy: string | null;
   droppedBy: string | null;
   droppedAt: string | null;
+  attachment: OrderAttachment | null;
 }
 
 export interface CreateOrderPayload {

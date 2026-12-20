@@ -32,8 +32,17 @@ import { createDocumentExtractionService } from '../modules/orders/documentExtra
 import {
   ACCEPTED_DOCUMENT_MIME_TYPES,
   type AcceptedDocumentMimeType,
-} from '../modules/orders/documentExtraction.service.js';
+} from '../modules/orders/documentTypes.js';
+import {
+  attachmentResponseHeaders,
+  normalizeAttachmentFileName,
+} from '../modules/orders/orderAttachment.http.js';
+import {
+  createOrderAttachmentService,
+  type OrderAttachmentService,
+} from '../modules/orders/orderAttachment.service.js';
 import { createOrderService, type OrderService } from '../modules/orders/order.service.js';
+import { createD1OrderAttachmentRepository } from './orderAttachment.repository.js';
 import { createD1OrderRepository } from './order.repository.js';
 import { createD1UserRepository } from './user.repository.js';
 import type { D1Database } from './d1.types.js';
@@ -68,6 +77,7 @@ export interface CloudflareBindings {
 
 interface WorkerServices {
   orders: OrderService;
+  attachments: OrderAttachmentService;
   auth: AuthService | null;
   oauth: ReturnType<typeof createOAuthService>;
   extraction: ReturnType<typeof createDocumentExtractionService>;
@@ -178,11 +188,18 @@ function createServices(env: CloudflareBindings, origin: string): WorkerServices
     ),
   };
   const users = createD1UserRepository(env.DB);
+  const clock = () => new Date();
+  const orderRepository = createD1OrderRepository(env.DB);
 
   return {
     orders: createOrderService({
-      repository: createD1OrderRepository(env.DB),
-      clock: () => new Date(),
+      repository: orderRepository,
+      clock,
+    }),
+    attachments: createOrderAttachmentService({
+      orders: orderRepository,
+      attachments: createD1OrderAttachmentRepository(env.DB),
+      clock,
     }),
     auth: auth ? createAuthService({ config: auth, users }) : null,
     oauth: createOAuthService({ config: oauthConfig, jwtSecret: auth?.jwtSecret ?? null }),
@@ -275,7 +292,7 @@ app.use(
         .filter(Boolean);
       return allowedOrigins.includes('*') || allowedOrigins.includes(origin) ? origin : '';
     },
-    allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     maxAge: 600,
   }),
@@ -436,6 +453,43 @@ app.post('/api/orders/extract', async (context) => {
     mimeType: mimeType as AcceptedDocumentMimeType,
   });
   return context.json({ data: { orders } });
+});
+
+app.get('/api/orders/:id/attachment', async (context) => {
+  const document = await context.get('services').attachments.getDocument(context.req.param('id'));
+  const headers = attachmentResponseHeaders(
+    document.fileName,
+    document.mimeType,
+    document.bytes.byteLength,
+  );
+  return new Response(new Uint8Array(document.bytes), { status: 200, headers });
+});
+
+app.post('/api/orders/:id/attachment', async (context) => {
+  const services = context.get('services');
+  const mimeType = normalizedContentType(context.req.header('content-type') ?? null);
+  if (!ACCEPTED_DOCUMENT_MIME_TYPES.includes(mimeType as AcceptedDocumentMimeType)) {
+    throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Upload a PDF, PNG, JPG, or WebP file.');
+  }
+  const bytes = await readUpload(context.req.raw, services.maxUploadBytes);
+  if (bytes.length === 0) {
+    throw new ValidationError([{ field: 'file', message: 'Upload a PDF or image file.' }]);
+  }
+  const fileName = normalizeAttachmentFileName(
+    queryValue(new URL(context.req.url), 'fileName'),
+    mimeType as AcceptedDocumentMimeType,
+  );
+  const order = await services.attachments.attachDocument(context.req.param('id'), {
+    bytes,
+    mimeType: mimeType as AcceptedDocumentMimeType,
+    fileName,
+  });
+  return context.json({ data: order });
+});
+
+app.delete('/api/orders/:id/attachment', async (context) => {
+  const order = await context.get('services').attachments.removeDocument(context.req.param('id'));
+  return context.json({ data: order });
 });
 
 app.post('/api/orders', async (context) => {

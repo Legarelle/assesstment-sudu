@@ -6,17 +6,13 @@ import { extractOrderDocument } from '../api/orders';
 import { useOrdersStore } from '../stores/orders';
 import { ORDER_UNITS, type ExtractedOrderFields, type OrderUnit } from '../types/order';
 import { isValidCalendarDate, toCalendarDate } from '../utils/calendarDate';
+import {
+  DOCUMENT_ACCEPT,
+  formatFileSize,
+  normalizeDocumentFile,
+  validateDocumentFile,
+} from '../utils/documents';
 import { ORDER_UNIT_OPTIONS } from '../utils/orderUnits';
-
-const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
-const EXTENSION_MIME_TYPES: Record<string, string> = {
-  pdf: 'application/pdf',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-};
-const ACCEPTED_DOCUMENT_TYPES = new Set(Object.values(EXTENSION_MIME_TYPES));
 
 const props = defineProps<{ open: boolean }>();
 
@@ -59,6 +55,10 @@ const errors = reactive<Record<FieldName, string>>({
 
 const formError = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
+const attachmentInput = ref<HTMLInputElement | null>(null);
+const attachmentFile = ref<File | null>(null);
+const attachmentError = ref('');
+const extractionSourceFile = ref<File | null>(null);
 const isExtracting = ref(false);
 const extractionError = ref('');
 const extractionNotice = ref('');
@@ -76,6 +76,7 @@ const isDirty = computed(
     String(form.quantity).trim() !== '' ||
     form.unit !== 'pcs' ||
     form.dueDate.trim() !== '' ||
+    attachmentFile.value !== null ||
     extractedOrders.value.length > 0,
 );
 
@@ -100,6 +101,9 @@ function clearOrderFields(): void {
 function resetForm(): void {
   cancelExtraction();
   clearOrderFields();
+  attachmentFile.value = null;
+  attachmentError.value = '';
+  extractionSourceFile.value = null;
   extractionError.value = '';
   extractionNotice.value = '';
   extractionFileName.value = '';
@@ -176,11 +180,38 @@ function openDocumentPicker(): void {
   fileInput.value?.click();
 }
 
-function normalizeDocumentFile(file: File): File {
-  if (file.type) return file;
-  const extension = file.name.toLowerCase().split('.').pop() ?? '';
-  const inferred = EXTENSION_MIME_TYPES[extension];
-  return inferred ? new File([file], file.name, { type: inferred }) : file;
+function openAttachmentPicker(): void {
+  if (isExtracting.value || isCreating.value) return;
+  attachmentInput.value?.click();
+}
+
+function handleAttachmentChange(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const rawFile = input.files?.[0];
+  input.value = '';
+  if (!rawFile) return;
+  const file = normalizeDocumentFile(rawFile);
+  const validationError = validateDocumentFile(file);
+  if (validationError) {
+    attachmentError.value = validationError;
+    return;
+  }
+  attachmentFile.value = file;
+  attachmentError.value = '';
+}
+
+function removeAttachment(): void {
+  if (isExtracting.value || isCreating.value) return;
+  attachmentFile.value = null;
+  attachmentError.value = '';
+}
+
+function clearExtractionSource(): void {
+  if (extractionSourceFile.value && attachmentFile.value === extractionSourceFile.value) {
+    attachmentFile.value = null;
+    attachmentError.value = '';
+  }
+  extractionSourceFile.value = null;
 }
 
 function applyExtractedFields(fields: ExtractedOrderFields): number {
@@ -232,6 +263,10 @@ function loadExtractedOrder(index: number): void {
   if (!fields) return;
   activeOrderIndex.value = index;
   clearOrderFields();
+  if (extractionSourceFile.value) {
+    attachmentFile.value = extractionSourceFile.value;
+    attachmentError.value = '';
+  }
   const filled = applyExtractedFields(fields);
   extractionNotice.value = loadedOrderNotice(index, filled);
 }
@@ -285,6 +320,7 @@ function removeExtractedOrder(index: number): void {
   if (remaining.length === 0) {
     activeOrderIndex.value = -1;
     clearOrderFields();
+    clearExtractionSource();
     extractionNotice.value = remainingOrdersNotice(0);
     return;
   }
@@ -304,6 +340,7 @@ function discardExtractedList(): void {
   if (isExtracting.value || isCreating.value) return;
   extractedOrders.value = [];
   activeOrderIndex.value = -1;
+  clearExtractionSource();
   extractionError.value = '';
   extractionNotice.value =
     'Extracted order list removed. Current form values were kept for manual editing.';
@@ -324,16 +361,9 @@ async function extractFile(rawFile: File): Promise<void> {
   extractionFileName.value = rawFile.name;
 
   const file = normalizeDocumentFile(rawFile);
-  if (!ACCEPTED_DOCUMENT_TYPES.has(file.type.toLowerCase())) {
-    extractionError.value = 'Upload a PDF, PNG, JPG, or WebP file.';
-    return;
-  }
-  if (file.size === 0) {
-    extractionError.value = 'The selected file is empty.';
-    return;
-  }
-  if (file.size > MAX_DOCUMENT_BYTES) {
-    extractionError.value = 'The file must be 10 MB or smaller.';
+  const validationError = validateDocumentFile(file);
+  if (validationError) {
+    extractionError.value = validationError;
     return;
   }
 
@@ -348,9 +378,11 @@ async function extractFile(rawFile: File): Promise<void> {
       extractedOrders.value = [];
       activeOrderIndex.value = -1;
       clearOrderFields();
+      clearExtractionSource();
       extractionError.value = `No order fields could be read from ${file.name}. Try a clearer PDF or image.`;
       return;
     }
+    extractionSourceFile.value = file;
     extractedOrders.value = orders;
     loadExtractedOrder(0);
   } catch (error) {
@@ -446,21 +478,28 @@ function handleDialogKeydown(event: KeyboardEvent): void {
 async function handleSubmit(): Promise<void> {
   if (isCreating.value || isExtracting.value) return;
   formError.value = '';
+  extractionError.value = '';
 
   if (!validateClient()) {
     await focusFirstInvalid();
     return;
   }
 
-  const result = await store.createOrder({
-    productName: form.productName.trim(),
-    quantity: Number(String(form.quantity).trim()),
-    unit: form.unit,
-    dueDate: form.dueDate,
-  });
+  const result = await store.createOrder(
+    {
+      productName: form.productName.trim(),
+      quantity: Number(String(form.quantity).trim()),
+      unit: form.unit,
+      dueDate: form.dueDate,
+    },
+    attachmentFile.value,
+  );
 
   if (result.ok) {
     emit('created', result.order.id);
+    if (result.attachmentError) {
+      extractionError.value = `Order ${result.order.id} was created, but the document could not be attached: ${result.attachmentError} You can attach it from the order list.`;
+    }
     if (extractedOrders.value.length > 1) {
       const removedIndex = Math.max(activeOrderIndex.value, 0);
       const remaining = extractedOrders.value.filter((_, index) => index !== removedIndex);
@@ -797,6 +836,114 @@ onBeforeUnmount(() => cancelExtraction());
         </div>
       </div>
 
+      <section class="reference-doc" aria-labelledby="reference-document-title">
+        <div class="field__label-row">
+          <h3 id="reference-document-title" class="reference-doc__title">Reference document</h3>
+          <span class="field__required">Optional</span>
+        </div>
+        <p class="reference-doc__hint">
+          Attach a PDF or image up to 10 MB. Orders with a document show an icon beside them that
+          opens it in a popup.
+        </p>
+        <input
+          id="order-attachment"
+          ref="attachmentInput"
+          type="file"
+          :accept="DOCUMENT_ACCEPT"
+          :disabled="isCreating || isExtracting"
+          hidden
+          @change="handleAttachmentChange"
+        />
+        <div v-if="attachmentFile" class="reference-doc__file">
+          <span class="reference-doc__file-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20">
+              <path
+                d="M6 2.5h5.1L15 6.4v11.1H6z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M11 2.5v4h4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <div class="reference-doc__file-info">
+            <p class="reference-doc__file-name" :title="attachmentFile.name">
+              {{ attachmentFile.name }}
+            </p>
+            <p class="reference-doc__file-meta">
+              {{ formatFileSize(attachmentFile.size) }} ·
+              {{ attachmentFile.type === 'application/pdf' ? 'PDF' : 'Image' }}
+              <span v-if="attachmentFile === extractionSourceFile"> · Linked from AI import</span>
+            </p>
+          </div>
+          <div class="reference-doc__file-actions">
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="isCreating || isExtracting"
+              @click="openAttachmentPicker"
+            >
+              Replace
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="isCreating || isExtracting"
+              @click="removeAttachment"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+        <button
+          v-else
+          type="button"
+          class="reference-doc__choose"
+          :disabled="isCreating || isExtracting"
+          @click="openAttachmentPicker"
+        >
+          <svg class="reference-doc__choose-icon" viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M6 2.5h5.1L15 6.4v11.1H6z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M11 2.5v4h4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M8.2 11.4h4.2M10.3 9.3v4.2"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>Choose a PDF or image</span>
+        </button>
+        <p v-if="attachmentError" class="field__error" role="alert">
+          <svg class="field__error-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4" />
+            <path d="M8 4.8v3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            <circle cx="8" cy="11" r="0.85" fill="currentColor" />
+          </svg>
+          <span>{{ attachmentError }}</span>
+        </p>
+      </section>
+
       <section class="document-import" aria-labelledby="document-import-title">
         <button
           type="button"
@@ -859,7 +1006,8 @@ onBeforeUnmount(() => cancelExtraction());
         >
           <p class="document-import__details">
             Upload a PDF or image up to 10 MB. Fields are filled for review and the order is never
-            created automatically. Processed by Google Gemini.
+            created automatically. The file is attached to every order you create from it. Processed
+            by Google Gemini.
           </p>
           <input
             id="order-document"
@@ -1092,6 +1240,121 @@ onBeforeUnmount(() => cancelExtraction());
   color: var(--color-danger-text);
   font-size: var(--text-base);
   font-weight: 500;
+}
+
+.reference-doc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+
+.reference-doc__title {
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.reference-doc__hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.reference-doc__choose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: 600;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+.reference-doc__choose:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.reference-doc__choose:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.reference-doc__choose-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.reference-doc__file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-bg-elevated);
+}
+
+.reference-doc__file-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.reference-doc__file-icon svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.reference-doc__file-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.reference-doc__file-name {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reference-doc__file-meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.reference-doc__file-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.reference-doc__file-actions .btn {
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--text-xs);
 }
 
 .document-import {
@@ -1497,6 +1760,21 @@ onBeforeUnmount(() => cancelExtraction());
 }
 
 @media (max-width: 540px) {
+  .reference-doc__file {
+    flex-wrap: wrap;
+  }
+
+  .reference-doc__file-actions {
+    width: 100%;
+    justify-content: flex-start;
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .reference-doc__file-actions .btn {
+    min-height: 44px;
+  }
+
   .document-import__toggle {
     padding: var(--space-3);
   }

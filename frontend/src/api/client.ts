@@ -80,7 +80,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
 
 async function sendRequest(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('Accept', 'application/json');
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
   if (authToken) headers.set('Authorization', `Bearer ${authToken}`);
 
   let response: Response;
@@ -115,7 +115,11 @@ async function readJson<T>(response: Response): Promise<T> {
 
 export async function apiRequest<T>(
   path: string,
-  options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; signal?: AbortSignal } = {},
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   let body: string | undefined;
@@ -148,4 +152,24 @@ export async function apiUpload<T>(
     signal: options.signal,
   });
   return readJson<T>(response);
+}
+
+export async function apiFetchBlob(
+  path: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<Blob> {
+  const response = await sendRequest(path, {
+    method: 'GET',
+    headers: { Accept: '*/*' },
+    signal: options.signal,
+  });
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiError(
+      response.status,
+      'INVALID_RESPONSE',
+      'The server returned a response that could not be read.',
+    );
+  }
 }

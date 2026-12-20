@@ -4,7 +4,13 @@ import type Database from 'better-sqlite3';
 import { loadConfig, loadDotEnv } from '../config.js';
 import { createLogger } from '../logger.js';
 import { openDatabase } from './connection.js';
-import { ORDERS_TABLE_SQL, ORDER_UNIT_COLUMN_SQL, USERS_TABLE_SQL } from './schema.js';
+import {
+  ORDERS_TABLE_SQL,
+  ORDER_ATTACHMENTS_TABLE_SQL,
+  ORDER_ATTACHMENT_CHUNKS_TABLE_SQL,
+  ORDER_UNIT_COLUMN_SQL,
+  USERS_TABLE_SQL,
+} from './schema.js';
 
 interface TableInfoRow {
   name: string;
@@ -118,6 +124,8 @@ export function runMigrations(db: Database.Database): void {
       ON users (provider, provider_subject)
       WHERE provider IS NOT NULL AND provider_subject IS NOT NULL;
   `);
+  db.exec(ORDER_ATTACHMENTS_TABLE_SQL);
+  db.exec(ORDER_ATTACHMENT_CHUNKS_TABLE_SQL);
 }
 
 function isMainModule(): boolean {

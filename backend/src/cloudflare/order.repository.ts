@@ -1,4 +1,5 @@
 import type { CreateOrderRecord, OrderRepository } from '../modules/orders/order.repository.js';
+import type { AcceptedDocumentMimeType } from '../modules/orders/documentTypes.js';
 import type { Order, OrderStatus, OrderUnit } from '../modules/orders/order.schema.js';
 import type { D1Database } from './d1.types.js';
 
@@ -16,12 +17,30 @@ interface OrderRow {
   completed_by: string | null;
   dropped_by: string | null;
   dropped_at: string | null;
+  attachment_file_name: string | null;
+  attachment_mime_type: AcceptedDocumentMimeType | null;
+  attachment_size_bytes: number | null;
+  attachment_updated_at: string | null;
 }
 
 const ORDER_COLUMNS =
-  'id, product_name, quantity, unit, status, due_date, created_at, updated_at, created_by, started_by, completed_by, dropped_by, dropped_at';
+  'o.id, o.product_name, o.quantity, o.unit, o.status, o.due_date, o.created_at, o.updated_at, o.created_by, o.started_by, o.completed_by, o.dropped_by, o.dropped_at, a.file_name AS attachment_file_name, a.mime_type AS attachment_mime_type, a.size_bytes AS attachment_size_bytes, a.updated_at AS attachment_updated_at';
+
+const ORDER_SOURCE = 'orders o LEFT JOIN order_attachments a ON a.order_id = o.id';
 
 function toOrder(row: OrderRow): Order {
+  const attachment =
+    row.attachment_file_name !== null &&
+    row.attachment_mime_type !== null &&
+    row.attachment_size_bytes !== null &&
+    row.attachment_updated_at !== null
+      ? {
+          fileName: row.attachment_file_name,
+          mimeType: row.attachment_mime_type,
+          sizeBytes: row.attachment_size_bytes,
+          updatedAt: row.attachment_updated_at,
+        }
+      : null;
   return {
     id: row.id,
     productName: row.product_name,
@@ -36,12 +55,13 @@ function toOrder(row: OrderRow): Order {
     completedBy: row.completed_by,
     droppedBy: row.dropped_by,
     droppedAt: row.dropped_at,
+    attachment,
   };
 }
 
 async function selectOrder(db: D1Database, id: string): Promise<Order | undefined> {
   const row = await db
-    .prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = ?`)
+    .prepare(`SELECT ${ORDER_COLUMNS} FROM ${ORDER_SOURCE} WHERE o.id = ?`)
     .bind(id)
     .first<OrderRow>();
   return row ? toOrder(row) : undefined;
@@ -52,7 +72,7 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
     async listAll() {
       const result = await db
         .prepare(
-          `SELECT ${ORDER_COLUMNS} FROM orders WHERE dropped_at IS NULL ORDER BY due_date ASC, created_at ASC, id ASC`,
+          `SELECT ${ORDER_COLUMNS} FROM ${ORDER_SOURCE} WHERE o.dropped_at IS NULL ORDER BY o.due_date ASC, o.created_at ASC, o.id ASC`,
         )
         .all<OrderRow>();
       if (!result.success) throw new Error(result.error ?? 'Could not list D1 orders.');
@@ -62,7 +82,7 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
     async listHistory() {
       const result = await db
         .prepare(
-          `SELECT ${ORDER_COLUMNS} FROM orders WHERE dropped_at IS NOT NULL ORDER BY dropped_at DESC, id DESC`,
+          `SELECT ${ORDER_COLUMNS} FROM ${ORDER_SOURCE} WHERE o.dropped_at IS NOT NULL ORDER BY o.dropped_at DESC, o.id DESC`,
         )
         .all<OrderRow>();
       if (!result.success) throw new Error(result.error ?? 'Could not list D1 order history.');
@@ -99,7 +119,7 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
       }
 
       const row = await db
-        .prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE rowid = ?`)
+        .prepare(`SELECT ${ORDER_COLUMNS} FROM ${ORDER_SOURCE} WHERE o.rowid = ?`)
         .bind(inserted.meta.last_row_id)
         .first<OrderRow>();
       if (!row) throw new Error('Created D1 order could not be read back.');
@@ -147,6 +167,8 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
 
     async resetAll() {
       const results = await db.batch([
+        db.prepare('DELETE FROM order_attachment_chunks'),
+        db.prepare('DELETE FROM order_attachments'),
         db.prepare('DELETE FROM orders'),
         db.prepare(`UPDATE sequences SET value = 0 WHERE name = 'orders'`),
       ]);

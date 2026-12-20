@@ -7,7 +7,7 @@ import type {
   OrderResponse,
   OrderStatus,
 } from '../types/order';
-import { apiRequest, apiUpload } from './client';
+import { apiFetchBlob, apiRequest, apiUpload } from './client';
 
 export async function fetchOrders(): Promise<Order[]> {
   const response = await apiRequest<OrderListResponse>('/api/orders');
@@ -50,4 +50,22 @@ export async function extractOrderDocument(
     signal,
   });
   return response.data.orders;
+}
+
+export async function attachOrderDocument(id: string, file: File): Promise<Order> {
+  const path = `/api/orders/${encodeURIComponent(id)}/attachment?fileName=${encodeURIComponent(file.name)}`;
+  const response = await apiUpload<OrderResponse>(path, file);
+  return response.data;
+}
+
+export async function removeOrderDocument(id: string): Promise<Order> {
+  const response = await apiRequest<OrderResponse>(
+    `/api/orders/${encodeURIComponent(id)}/attachment`,
+    { method: 'DELETE' },
+  );
+  return response.data;
+}
+
+export async function fetchOrderDocument(id: string, signal?: AbortSignal): Promise<Blob> {
+  return apiFetchBlob(`/api/orders/${encodeURIComponent(id)}/attachment`, { signal });
 }

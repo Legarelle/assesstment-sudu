@@ -21,6 +21,9 @@ import {
   createDocumentExtractionService,
   type GeminiFetch,
 } from './modules/orders/documentExtraction.service.js';
+import { createOrderAttachmentController } from './modules/orders/orderAttachment.controller.js';
+import { createOrderAttachmentRepository } from './modules/orders/orderAttachment.repository.js';
+import { createOrderAttachmentService } from './modules/orders/orderAttachment.service.js';
 import { createOrderController } from './modules/orders/order.controller.js';
 import { createOrderRepository } from './modules/orders/order.repository.js';
 import { createOrderRouter } from './modules/orders/order.routes.js';
@@ -45,7 +48,7 @@ function buildCorsOptions(allowedOrigins: string[]): CorsOptions {
       }
       callback(null, false);
     },
-    methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     maxAge: 600,
   };
@@ -60,6 +63,15 @@ export function createApp(options: CreateAppOptions): Express {
   const repository = createOrderRepository(db);
   const orderService = createOrderService({ repository, clock });
   const orderController = createOrderController(orderService);
+  const orderAttachmentService = createOrderAttachmentService({
+    orders: repository,
+    attachments: createOrderAttachmentRepository(db),
+    clock,
+  });
+  const orderAttachmentController = createOrderAttachmentController({
+    service: orderAttachmentService,
+    maxUploadBytes: config.documentExtraction.maxUploadBytes,
+  });
   const documentExtractionService = createDocumentExtractionService({
     config: config.documentExtraction,
     fetchImpl: options.geminiFetch,
@@ -117,6 +129,7 @@ export function createApp(options: CreateAppOptions): Express {
     '/api/orders',
     createOrderRouter({
       controller: orderController,
+      attachments: orderAttachmentController,
       extractDocument: documentExtractionController.extract,
       extractRateLimiter,
       maxUploadBytes: config.documentExtraction.maxUploadBytes,

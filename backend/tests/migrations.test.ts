@@ -192,6 +192,19 @@ describe('Database migrations for existing databases', () => {
 
       expect(columnNames(db, 'orders').filter((name) => name === 'created_by')).toHaveLength(1);
       expect(columnNames(db, 'orders').filter((name) => name === 'unit')).toHaveLength(1);
+      expect(columnNames(db, 'order_attachments')).toEqual(
+        expect.arrayContaining([
+          'order_id',
+          'file_name',
+          'mime_type',
+          'size_bytes',
+          'created_at',
+          'updated_at',
+        ]),
+      );
+      expect(columnNames(db, 'order_attachment_chunks')).toEqual(
+        expect.arrayContaining(['order_id', 'chunk_index', 'data']),
+      );
       expect(columnNames(db, 'users')).toEqual(
         expect.arrayContaining([
           'username',

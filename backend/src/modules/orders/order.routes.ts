@@ -1,9 +1,11 @@
 import express, { Router, type RequestHandler } from 'express';
-import { ACCEPTED_DOCUMENT_MIME_TYPES } from './documentExtraction.service.js';
+import { ACCEPTED_DOCUMENT_MIME_TYPES } from './documentTypes.js';
+import type { OrderAttachmentController } from './orderAttachment.controller.js';
 import type { OrderController } from './order.controller.js';
 
 export function createOrderRouter(dependencies: {
   controller: OrderController;
+  attachments: OrderAttachmentController;
   extractDocument: RequestHandler;
   extractRateLimiter: RequestHandler;
   maxUploadBytes: number;
@@ -22,6 +24,16 @@ export function createOrderRouter(dependencies: {
     }),
     dependencies.extractDocument,
   );
+  router.post(
+    '/:id/attachment',
+    express.raw({
+      type: [...ACCEPTED_DOCUMENT_MIME_TYPES],
+      limit: dependencies.maxUploadBytes,
+    }),
+    dependencies.attachments.upload,
+  );
+  router.get('/:id/attachment', dependencies.attachments.download);
+  router.delete('/:id/attachment', dependencies.attachments.remove);
   router.post('/', dependencies.controller.create);
   router.patch('/:id', dependencies.controller.updateStatus);
   router.post('/:id/drop', dependencies.controller.drop);

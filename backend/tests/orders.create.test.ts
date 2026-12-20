@@ -38,6 +38,7 @@ describe('POST /api/orders and error handling', () => {
         completedBy: null,
         droppedBy: null,
         droppedAt: null,
+        attachment: null,
       },
     });
   });

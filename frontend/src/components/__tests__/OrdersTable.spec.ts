@@ -22,6 +22,7 @@ const MOCK_ORDERS: Order[] = [
     completedBy: null,
     droppedBy: null,
     droppedAt: null,
+    attachment: null,
   },
   {
     id: 'PO-0002',
@@ -37,6 +38,7 @@ const MOCK_ORDERS: Order[] = [
     completedBy: null,
     droppedBy: null,
     droppedAt: null,
+    attachment: null,
   },
   {
     id: 'PO-0003',
@@ -52,6 +54,7 @@ const MOCK_ORDERS: Order[] = [
     completedBy: 'manager',
     droppedBy: null,
     droppedAt: null,
+    attachment: null,
   },
 ];
 
@@ -92,6 +95,85 @@ describe('OrdersTable', () => {
       'Action',
     ]);
     expect(wrapper.find('caption').text()).toBe('Production orders');
+  });
+
+  it('makes every data header sortable, reflects the active sort, and emits sort clicks', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const wrapper = mount(OrdersTable, {
+      props: {
+        orders: MOCK_ORDERS,
+        pendingIds: [],
+        today: TODAY,
+        sortField: 'dueDate',
+        sortDirection: 'asc',
+      },
+      global: { plugins: [pinia] },
+    });
+    const headers = wrapper.findAll('thead th');
+    const sortButtons = wrapper.findAll('thead .sort-button');
+
+    expect(headers.map((th) => th.text())).toEqual([
+      'Order ID',
+      'Product',
+      'Quantity',
+      'Status',
+      'Activity',
+      'Due date',
+      'Priority',
+      'Action',
+    ]);
+    expect(headers.map((th) => th.attributes('aria-sort'))).toEqual([
+      'none',
+      'none',
+      'none',
+      'none',
+      'none',
+      'ascending',
+      'none',
+      undefined,
+    ]);
+    expect(sortButtons.map((button) => button.text())).toEqual([
+      'Order ID',
+      'Product',
+      'Quantity',
+      'Status',
+      'Activity',
+      'Due date',
+      'Priority',
+    ]);
+    expect(sortButtons[5]?.attributes('aria-label')).toBe(
+      'Sort by Due date: currently ascending. Activate to sort descending.',
+    );
+    expect(sortButtons[5]?.find('.sort-icon').classes()).toContain('sort-icon--asc');
+    expect(wrapper.find('.cell-priority-head .priority-info-trigger').exists()).toBe(true);
+
+    await sortButtons[2]?.trigger('click');
+    await sortButtons[5]?.trigger('click');
+    expect(wrapper.emitted('sort')).toEqual([['quantity'], ['dueDate']]);
+  });
+
+  it('reflects a descending priority sort on the Priority header', () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const wrapper = mount(OrdersTable, {
+      props: {
+        orders: MOCK_ORDERS,
+        pendingIds: [],
+        today: TODAY,
+        sortField: 'priority',
+        sortDirection: 'desc',
+      },
+      global: { plugins: [pinia] },
+    });
+    const headers = wrapper.findAll('thead th');
+    const priorityHeader = headers[6];
+
+    expect(priorityHeader?.attributes('aria-sort')).toBe('descending');
+    expect(priorityHeader?.find('.sort-button').attributes('aria-label')).toBe(
+      'Sort by Priority: currently descending. Activate to sort ascending.',
+    );
+    expect(priorityHeader?.find('.sort-icon').classes()).toContain('sort-icon--desc');
   });
 
   it('shows the heuristic priority score and omits it for completed orders', () => {
@@ -139,21 +221,21 @@ describe('OrdersTable', () => {
     const inProgressRow = rows.find((row) => row.text().includes('PO-0002'));
     const completedRow = rows.find((row) => row.text().includes('PO-0003'));
 
-    const startButton = pendingRow?.find('button');
+    const startButton = pendingRow?.find('.row-actions button');
     expect(startButton?.exists()).toBe(true);
     expect(startButton?.text()).toContain('Start');
     expect(startButton?.attributes('aria-label')).toBe('Start order PO-0001 (move to In Progress)');
 
-    const completeButton = inProgressRow?.find('button');
+    const completeButton = inProgressRow?.find('.row-actions button');
     expect(completeButton?.exists()).toBe(true);
     expect(completeButton?.text()).toContain('Complete');
     expect(completeButton?.attributes('aria-label')).toBe(
       'Complete order PO-0002 (move to Completed)',
     );
 
-    expect(completedRow?.findAll('button')).toHaveLength(1);
-    expect(completedRow?.find('button').text()).toContain('Drop to history');
-    expect(completedRow?.find('button').attributes('aria-label')).toBe(
+    expect(completedRow?.findAll('.row-actions button')).toHaveLength(1);
+    expect(completedRow?.find('.row-actions button').text()).toContain('Drop to history');
+    expect(completedRow?.find('.row-actions button').attributes('aria-label')).toBe(
       'Drop order PO-0003 to history',
     );
   });
@@ -164,8 +246,8 @@ describe('OrdersTable', () => {
     const pendingRow = rows.find((row) => row.text().includes('PO-0001'));
     const inProgressRow = rows.find((row) => row.text().includes('PO-0002'));
 
-    await pendingRow?.find('button').trigger('click');
-    await inProgressRow?.find('button').trigger('click');
+    await pendingRow?.find('.row-actions button').trigger('click');
+    await inProgressRow?.find('.row-actions button').trigger('click');
 
     expect(wrapper.emitted('advance')).toEqual([
       [{ id: 'PO-0001', nextStatus: 'In Progress' }],
@@ -191,7 +273,7 @@ describe('OrdersTable', () => {
     const pendingRow = wrapper
       .findAll('tbody tr.order-row')
       .find((row) => row.text().includes('PO-0001'));
-    const button = pendingRow?.find('button');
+    const button = pendingRow?.find('.row-actions button');
 
     expect(button?.attributes('disabled')).toBeDefined();
     expect(button?.attributes('aria-busy')).toBe('true');
@@ -231,6 +313,47 @@ describe('OrdersTable', () => {
       .find((row) => row.text().includes('PO-0003'));
     expect(completedRow?.classes()).not.toContain('order-row--overdue');
     expect(completedRow?.find('.due__hint').text()).toBe('Completed');
+  });
+
+  it('shows a document icon beside each order and opens the attached document', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const attachedOrder: Order = {
+      ...MOCK_ORDERS[0]!,
+      attachment: {
+        fileName: 'bracket-drawing.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 2048,
+        updatedAt: '2026-05-01T08:00:00.000Z',
+      },
+    };
+    const plainOrder = MOCK_ORDERS[1]!;
+    const wrapper = mount(OrdersTable, {
+      props: { orders: [attachedOrder, plainOrder], pendingIds: [], today: TODAY },
+      global: { plugins: [pinia] },
+    });
+    const attachedRow = wrapper
+      .findAll('tbody tr.order-row')
+      .find((row) => row.text().includes('PO-0001'));
+    const plainRow = wrapper
+      .findAll('tbody tr.order-row')
+      .find((row) => row.text().includes('PO-0002'));
+
+    const attachedButton = attachedRow?.find('.doc-button');
+    expect(attachedButton?.classes()).toContain('doc-button--attached');
+    expect(attachedButton?.attributes('aria-label')).toBe(
+      'View document for order PO-0001: bracket-drawing.pdf',
+    );
+    expect(attachedButton?.attributes('title')).toBe('View bracket-drawing.pdf');
+
+    const plainButton = plainRow?.find('.doc-button');
+    expect(plainButton?.classes()).not.toContain('doc-button--attached');
+    expect(plainButton?.attributes('aria-label')).toBe('Add document to order PO-0002');
+    expect(plainButton?.attributes('title')).toBe('Add document');
+
+    await attachedButton?.trigger('click');
+    await plainButton?.trigger('click');
+    expect(wrapper.emitted('openDocument')).toEqual([[attachedOrder], [plainOrder]]);
   });
 
   it('renders skeleton rows while loading', () => {

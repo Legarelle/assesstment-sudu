@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isValidCalendarDate } from '../../lib/calendarDate.js';
 import type { ErrorDetail } from '../../errors.js';
+import type { AcceptedDocumentMimeType } from './documentTypes.js';
 
 export const ORDER_STATUSES = ['Pending', 'In Progress', 'Completed'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -32,6 +33,13 @@ export const MAX_QUANTITY = 1_000_000;
 export const OrderStatusSchema = z.enum(ORDER_STATUSES);
 export const OrderUnitSchema = z.enum(ORDER_UNITS);
 
+export interface OrderAttachment {
+  fileName: string;
+  mimeType: AcceptedDocumentMimeType;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
 export interface Order {
   id: string;
   productName: string;
@@ -46,6 +54,7 @@ export interface Order {
   completedBy: string | null;
   droppedBy: string | null;
   droppedAt: string | null;
+  attachment: OrderAttachment | null;
 }
 
 export interface CreateOrderInput {

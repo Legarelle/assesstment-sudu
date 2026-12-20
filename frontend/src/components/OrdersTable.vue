@@ -4,8 +4,10 @@ import { orderActivities } from '../utils/activity';
 import { getDueInfo } from '../utils/calendarDate';
 import { formatQuantity } from '../utils/orderUnits';
 import { calculatePriorityScore } from '../utils/priority';
+import { SORT_FIELD_LABELS, type SortDirection, type SortField } from '../utils/sorting';
 import { getActionAriaLabel, getNextAction } from '../utils/transitions';
 import DueDate from './DueDate.vue';
+import PriorityScoreInfo from './PriorityScoreInfo.vue';
 import StatusPill from './StatusPill.vue';
 
 const props = withDefaults(
@@ -14,14 +16,50 @@ const props = withDefaults(
     pendingIds?: string[];
     today: string;
     loading?: boolean;
+    sortField?: SortField;
+    sortDirection?: SortDirection;
   }>(),
-  { orders: () => [], pendingIds: () => [], loading: false },
+  {
+    orders: () => [],
+    pendingIds: () => [],
+    loading: false,
+    sortField: 'dueDate',
+    sortDirection: 'asc',
+  },
 );
 
 const emit = defineEmits<{
   advance: [payload: { id: string; nextStatus: OrderStatus }];
   drop: [order: Order];
+  openDocument: [order: Order];
+  sort: [field: SortField];
 }>();
+
+function isSorted(field: SortField): boolean {
+  return props.sortField === field;
+}
+
+function ariaSort(field: SortField): 'ascending' | 'descending' | 'none' {
+  if (!isSorted(field)) return 'none';
+  return props.sortDirection === 'asc' ? 'ascending' : 'descending';
+}
+
+function sortIconClass(field: SortField): string {
+  if (!isSorted(field)) return '';
+  return props.sortDirection === 'asc' ? 'sort-icon--asc' : 'sort-icon--desc';
+}
+
+function sortButtonLabel(field: SortField): string {
+  const label = SORT_FIELD_LABELS[field];
+  if (!isSorted(field)) return `Sort by ${label}`;
+  const current = props.sortDirection === 'asc' ? 'ascending' : 'descending';
+  const next = props.sortDirection === 'asc' ? 'descending' : 'ascending';
+  return `Sort by ${label}: currently ${current}. Activate to sort ${next}.`;
+}
+
+function onSort(field: SortField): void {
+  emit('sort', field);
+}
 
 function priorityScore(order: Order): number | null {
   return calculatePriorityScore(order, props.today);
@@ -96,13 +134,173 @@ function onDrop(order: Order): void {
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">Order ID</th>
-            <th scope="col">Product</th>
-            <th scope="col" class="cell-num">Quantity</th>
-            <th scope="col">Status</th>
-            <th scope="col">Activity</th>
-            <th scope="col">Due date</th>
-            <th scope="col" class="cell-priority-head">Priority</th>
+            <th scope="col" :aria-sort="ariaSort('id')">
+              <button
+                type="button"
+                class="sort-button"
+                :class="{ 'sort-button--active': isSorted('id') }"
+                :aria-label="sortButtonLabel('id')"
+                @click="onSort('id')"
+              >
+                <span>Order ID</span>
+                <svg
+                  class="sort-icon"
+                  :class="sortIconClass('id')"
+                  viewBox="0 0 12 16"
+                  aria-hidden="true"
+                >
+                  <path class="sort-icon__arrow sort-icon__arrow--up" d="M6 2.5 9.5 7h-7L6 2.5Z" />
+                  <path
+                    class="sort-icon__arrow sort-icon__arrow--down"
+                    d="M6 13.5 2.5 9h7L6 13.5Z"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th scope="col" :aria-sort="ariaSort('productName')">
+              <button
+                type="button"
+                class="sort-button"
+                :class="{ 'sort-button--active': isSorted('productName') }"
+                :aria-label="sortButtonLabel('productName')"
+                @click="onSort('productName')"
+              >
+                <span>Product</span>
+                <svg
+                  class="sort-icon"
+                  :class="sortIconClass('productName')"
+                  viewBox="0 0 12 16"
+                  aria-hidden="true"
+                >
+                  <path class="sort-icon__arrow sort-icon__arrow--up" d="M6 2.5 9.5 7h-7L6 2.5Z" />
+                  <path
+                    class="sort-icon__arrow sort-icon__arrow--down"
+                    d="M6 13.5 2.5 9h7L6 13.5Z"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th scope="col" class="cell-num" :aria-sort="ariaSort('quantity')">
+              <button
+                type="button"
+                class="sort-button"
+                :class="{ 'sort-button--active': isSorted('quantity') }"
+                :aria-label="sortButtonLabel('quantity')"
+                @click="onSort('quantity')"
+              >
+                <span>Quantity</span>
+                <svg
+                  class="sort-icon"
+                  :class="sortIconClass('quantity')"
+                  viewBox="0 0 12 16"
+                  aria-hidden="true"
+                >
+                  <path class="sort-icon__arrow sort-icon__arrow--up" d="M6 2.5 9.5 7h-7L6 2.5Z" />
+                  <path
+                    class="sort-icon__arrow sort-icon__arrow--down"
+                    d="M6 13.5 2.5 9h7L6 13.5Z"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th scope="col" :aria-sort="ariaSort('status')">
+              <button
+                type="button"
+                class="sort-button"
+                :class="{ 'sort-button--active': isSorted('status') }"
+                :aria-label="sortButtonLabel('status')"
+                @click="onSort('status')"
+              >
+                <span>Status</span>
+                <svg
+                  class="sort-icon"
+                  :class="sortIconClass('status')"
+                  viewBox="0 0 12 16"
+                  aria-hidden="true"
+                >
+                  <path class="sort-icon__arrow sort-icon__arrow--up" d="M6 2.5 9.5 7h-7L6 2.5Z" />
+                  <path
+                    class="sort-icon__arrow sort-icon__arrow--down"
+                    d="M6 13.5 2.5 9h7L6 13.5Z"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th scope="col" :aria-sort="ariaSort('activity')">
+              <button
+                type="button"
+                class="sort-button"
+                :class="{ 'sort-button--active': isSorted('activity') }"
+                :aria-label="sortButtonLabel('activity')"
+                @click="onSort('activity')"
+              >
+                <span>Activity</span>
+                <svg
+                  class="sort-icon"
+                  :class="sortIconClass('activity')"
+                  viewBox="0 0 12 16"
+                  aria-hidden="true"
+                >
+                  <path class="sort-icon__arrow sort-icon__arrow--up" d="M6 2.5 9.5 7h-7L6 2.5Z" />
+                  <path
+                    class="sort-icon__arrow sort-icon__arrow--down"
+                    d="M6 13.5 2.5 9h7L6 13.5Z"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th scope="col" :aria-sort="ariaSort('dueDate')">
+              <button
+                type="button"
+                class="sort-button"
+                :class="{ 'sort-button--active': isSorted('dueDate') }"
+                :aria-label="sortButtonLabel('dueDate')"
+                @click="onSort('dueDate')"
+              >
+                <span>Due date</span>
+                <svg
+                  class="sort-icon"
+                  :class="sortIconClass('dueDate')"
+                  viewBox="0 0 12 16"
+                  aria-hidden="true"
+                >
+                  <path class="sort-icon__arrow sort-icon__arrow--up" d="M6 2.5 9.5 7h-7L6 2.5Z" />
+                  <path
+                    class="sort-icon__arrow sort-icon__arrow--down"
+                    d="M6 13.5 2.5 9h7L6 13.5Z"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th scope="col" class="cell-priority-head" :aria-sort="ariaSort('priority')">
+              <div class="priority-head">
+                <button
+                  type="button"
+                  class="sort-button"
+                  :class="{ 'sort-button--active': isSorted('priority') }"
+                  :aria-label="sortButtonLabel('priority')"
+                  @click="onSort('priority')"
+                >
+                  <span>Priority</span>
+                  <svg
+                    class="sort-icon"
+                    :class="sortIconClass('priority')"
+                    viewBox="0 0 12 16"
+                    aria-hidden="true"
+                  >
+                    <path
+                      class="sort-icon__arrow sort-icon__arrow--up"
+                      d="M6 2.5 9.5 7h-7L6 2.5Z"
+                    />
+                    <path
+                      class="sort-icon__arrow sort-icon__arrow--down"
+                      d="M6 13.5 2.5 9h7L6 13.5Z"
+                    />
+                  </svg>
+                </button>
+                <PriorityScoreInfo />
+              </div>
+            </th>
             <th scope="col" class="cell-action-head">Action</th>
           </tr>
         </thead>
@@ -127,7 +325,32 @@ function onDrop(order: Order): void {
         <tbody v-else>
           <tr v-for="order in orders" :key="order.id" class="order-row" :class="rowClass(order)">
             <td class="cell-id">
-              <span class="id-chip">{{ order.id }}</span>
+              <div class="id-cell">
+                <span class="id-chip">{{ order.id }}</span>
+                <button
+                  type="button"
+                  class="doc-button"
+                  :class="{ 'doc-button--attached': order.attachment }"
+                  :aria-label="
+                    order.attachment
+                      ? `View document for order ${order.id}: ${order.attachment.fileName}`
+                      : `Add document to order ${order.id}`
+                  "
+                  :title="order.attachment ? `View ${order.attachment.fileName}` : 'Add document'"
+                  @click="emit('openDocument', order)"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
             </td>
             <td class="cell-product">
               <span class="product-name" :title="order.productName">{{ order.productName }}</span>
@@ -214,14 +437,14 @@ function onDrop(order: Order): void {
 
 .orders-table {
   width: 100%;
-  min-width: 1168px;
+  min-width: 1150px;
   border-collapse: collapse;
   table-layout: fixed;
   text-align: left;
 }
 
 .col-id {
-  width: 6.25rem;
+  width: 7.75rem;
 }
 
 .col-product {
@@ -233,19 +456,19 @@ function onDrop(order: Order): void {
 }
 
 .col-status {
-  width: 8.5rem;
+  width: 8rem;
 }
 
 .col-activity {
-  width: 10.75rem;
+  width: 10rem;
 }
 
 .col-due {
-  width: 9rem;
+  width: 8.5rem;
 }
 
 .col-priority {
-  width: 6.25rem;
+  width: 7.5rem;
 }
 
 .col-action {
@@ -263,6 +486,71 @@ function onDrop(order: Order): void {
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.orders-table thead th[aria-sort='ascending'],
+.orders-table thead th[aria-sort='descending'] {
+  box-shadow: inset 0 -3px 0 var(--color-accent);
+  color: var(--color-text);
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: -0.25rem -0.35rem;
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.sort-button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.sort-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.sort-button--active {
+  color: var(--color-text);
+}
+
+.sort-icon {
+  flex: none;
+  width: 0.5rem;
+  height: 0.72rem;
+}
+
+.sort-icon__arrow {
+  fill: currentColor;
+  opacity: 0.35;
+}
+
+.sort-icon--asc .sort-icon__arrow--up,
+.sort-icon--desc .sort-icon__arrow--down {
+  opacity: 1;
+}
+
+.priority-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.priority-head .sort-button {
+  margin-right: -0.15rem;
 }
 
 .orders-table tbody td {
@@ -302,6 +590,58 @@ function onDrop(order: Order): void {
 
 .cell-id {
   white-space: nowrap;
+}
+
+.id-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.doc-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
+}
+
+.doc-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.doc-button:hover {
+  border-color: var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+}
+
+.doc-button:active {
+  transform: translateY(1px);
+}
+
+.doc-button--attached {
+  border-color: var(--color-border-strong);
+  background: var(--color-accent);
+  box-shadow: 2px 2px 0 var(--color-border);
+  color: var(--color-accent-ink);
+}
+
+.doc-button--attached:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-accent-strong);
+  color: var(--color-accent-ink);
 }
 
 .cell-product {

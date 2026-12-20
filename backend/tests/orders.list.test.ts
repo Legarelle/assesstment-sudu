@@ -44,6 +44,7 @@ describe('GET /api/orders', () => {
     ]);
     for (const order of response.body.data) {
       expect(Object.keys(order).sort()).toEqual([
+        'attachment',
         'completedBy',
         'createdAt',
         'createdBy',

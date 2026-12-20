@@ -19,7 +19,7 @@ const props = withDefaults(
   { orders: () => [], status: 'idle', error: null },
 );
 
-const emit = defineEmits<{ retry: [] }>();
+const emit = defineEmits<{ retry: []; openDocument: [order: Order] }>();
 
 const isExpanded = ref(false);
 const visibleCount = ref(PAGE_SIZE);
@@ -117,7 +117,28 @@ function historyActivities(order: Order) {
                 <tbody>
                   <tr v-for="order in visibleOrders" :key="order.id" class="history-row">
                     <td class="history-cell-id">
-                      <span class="id-chip">{{ order.id }}</span>
+                      <div class="id-cell">
+                        <span class="id-chip">{{ order.id }}</span>
+                        <button
+                          v-if="order.attachment"
+                          type="button"
+                          class="doc-button doc-button--attached"
+                          :aria-label="`View document for order ${order.id}: ${order.attachment.fileName}`"
+                          :title="`View ${order.attachment.fileName}`"
+                          @click="emit('openDocument', order)"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.8"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                        </button>
+                      </div>
                     </td>
                     <td class="history-product">{{ order.productName }}</td>
                     <td class="cell-num history-qty">
@@ -162,7 +183,28 @@ function historyActivities(order: Order) {
               class="history-card history-card--item"
             >
               <div class="history-card__top">
-                <span class="id-chip">{{ order.id }}</span>
+                <div class="id-cell">
+                  <span class="id-chip">{{ order.id }}</span>
+                  <button
+                    v-if="order.attachment"
+                    type="button"
+                    class="doc-button doc-button--attached"
+                    :aria-label="`View document for order ${order.id}: ${order.attachment.fileName}`"
+                    :title="`View ${order.attachment.fileName}`"
+                    @click="emit('openDocument', order)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
                 <StatusPill :status="order.status" />
               </div>
               <h3 class="history-card__product">{{ order.productName }}</h3>
@@ -370,6 +412,42 @@ function historyActivities(order: Order) {
 
 .history-cell-id {
   white-space: nowrap;
+}
+
+.id-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.doc-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-accent);
+  box-shadow: 2px 2px 0 var(--color-border);
+  color: var(--color-accent-ink);
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
+}
+
+.doc-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.doc-button:hover {
+  background: var(--color-accent-strong);
+}
+
+.doc-button:active {
+  transform: translateY(1px);
 }
 
 .cell-num {

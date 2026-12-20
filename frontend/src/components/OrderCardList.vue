@@ -6,6 +6,7 @@ import { formatQuantity } from '../utils/orderUnits';
 import { calculatePriorityScore } from '../utils/priority';
 import { getActionAriaLabel, getNextAction } from '../utils/transitions';
 import DueDate from './DueDate.vue';
+import PriorityScoreInfo from './PriorityScoreInfo.vue';
 import StatusPill from './StatusPill.vue';
 
 const props = withDefaults(
@@ -21,6 +22,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   advance: [payload: { id: string; nextStatus: OrderStatus }];
   drop: [order: Order];
+  openDocument: [order: Order];
 }>();
 
 function priorityScore(order: Order): number | null {
@@ -94,7 +96,32 @@ function onDrop(order: Order): void {
       <template v-else>
         <li v-for="order in orders" :key="order.id" class="order-card" :class="cardClass(order)">
           <div class="order-card__top">
-            <span class="id-chip">{{ order.id }}</span>
+            <div class="order-card__id-group">
+              <span class="id-chip">{{ order.id }}</span>
+              <button
+                type="button"
+                class="doc-button"
+                :class="{ 'doc-button--attached': order.attachment }"
+                :aria-label="
+                  order.attachment
+                    ? `View document for order ${order.id}: ${order.attachment.fileName}`
+                    : `Add document to order ${order.id}`
+                "
+                :title="order.attachment ? `View ${order.attachment.fileName}` : 'Add document'"
+                @click="emit('openDocument', order)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
             <div class="order-card__badges">
               <span class="priority-chip">
                 <span class="sr-only">{{ priorityText(order) }}</span>
@@ -108,6 +135,7 @@ function onDrop(order: Order): void {
                   aria-hidden="true"
                   >/100</span
                 >
+                <PriorityScoreInfo />
               </span>
               <StatusPill :status="order.status" />
             </div>
@@ -227,6 +255,65 @@ function onDrop(order: Order): void {
   gap: var(--space-2);
 }
 
+.order-card__id-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.doc-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
+}
+
+.doc-button svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.doc-button:hover {
+  border-color: var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+}
+
+.doc-button:active {
+  transform: translateY(1px);
+}
+
+.doc-button--attached {
+  border-color: var(--color-border-strong);
+  background: var(--color-accent);
+  box-shadow: 2px 2px 0 var(--color-border);
+  color: var(--color-accent-ink);
+}
+
+.doc-button--attached:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-accent-strong);
+  color: var(--color-accent-ink);
+}
+
+@media (max-width: 860px) {
+  .doc-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .priority-chip {
   display: inline-flex;
   align-items: baseline;
@@ -258,6 +345,13 @@ function onDrop(order: Order): void {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.priority-chip :deep(.priority-info-trigger) {
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  margin: -0.25rem -0.3rem -0.25rem -0.1rem;
 }
 
 .order-card__product {

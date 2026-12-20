@@ -8,8 +8,13 @@ import { useOrdersStore } from '../orders';
 
 vi.mock('../../api/orders', () => ({
   fetchOrders: vi.fn(),
+  fetchOrderHistory: vi.fn(),
   createOrder: vi.fn(),
   updateOrderStatus: vi.fn(),
+  dropOrder: vi.fn(),
+  attachOrderDocument: vi.fn(),
+  removeOrderDocument: vi.fn(),
+  fetchOrderDocument: vi.fn(),
 }));
 
 const TODAY = '2026-05-01';
@@ -29,6 +34,7 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
     completedBy: null,
     droppedBy: null,
     droppedAt: null,
+    attachment: null,
     ...overrides,
   };
 }
@@ -51,6 +57,8 @@ describe('orders store', () => {
     vi.mocked(ordersApi.fetchOrders).mockReset();
     vi.mocked(ordersApi.createOrder).mockReset();
     vi.mocked(ordersApi.updateOrderStatus).mockReset();
+    vi.mocked(ordersApi.attachOrderDocument).mockReset();
+    vi.mocked(ordersApi.removeOrderDocument).mockReset();
   });
 
   afterEach(() => {
@@ -89,7 +97,7 @@ describe('orders store', () => {
     expect(store.dueSoonCount).toBe(2);
   });
 
-  it('supports priority sorting without changing the default due-date ordering', () => {
+  it('supports column sorting with direction toggles and keeps due-date ascending as default', () => {
     const store = useOrdersStore();
     store.$patch({
       today: TODAY,
@@ -101,14 +109,31 @@ describe('orders store', () => {
       ],
     });
 
-    expect(store.sortMode).toBe('dueDate');
+    expect(store.sortField).toBe('dueDate');
+    expect(store.sortDirection).toBe('asc');
     expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0002', 'PO-0003', 'PO-0001']);
 
-    store.setSortMode('priority');
+    store.toggleSort('dueDate');
+    expect(store.sortDirection).toBe('desc');
+    expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0001', 'PO-0003', 'PO-0002']);
+
+    store.toggleSort('priority');
+    expect(store.sortField).toBe('priority');
+    expect(store.sortDirection).toBe('asc');
+    expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0001', 'PO-0002', 'PO-0003']);
+
+    store.toggleSort('priority');
+    expect(store.sortDirection).toBe('desc');
     expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0002', 'PO-0001', 'PO-0003']);
 
-    store.setSortMode('dueDate');
-    expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0002', 'PO-0003', 'PO-0001']);
+    store.setSort({ field: 'quantity', direction: 'desc' });
+    expect(store.sortField).toBe('quantity');
+    expect(store.sortDirection).toBe('desc');
+    expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0001', 'PO-0003', 'PO-0002']);
+
+    store.reset();
+    expect(store.sortField).toBe('dueDate');
+    expect(store.sortDirection).toBe('asc');
   });
 
   it('fetchOrders records an error state without discarding previous data', async () => {
@@ -184,6 +209,107 @@ describe('orders store', () => {
     expect(store.isCreating).toBe(false);
     expect(store.sortedOrders.map((order) => order.id)).toEqual(['PO-0002', 'PO-0001']);
     expect(store.notice).toMatchObject({ kind: 'success', message: 'Order PO-0002 created.' });
+  });
+
+  it('createOrder uploads the selected document and keeps the attached order', async () => {
+    const store = useOrdersStore();
+    store.$patch({ orders: [makeOrder({ id: 'PO-0001' })], loadStatus: 'ready' });
+    const file = new File(['%PDF-1.4'], 'Factory Production Order.pdf', {
+      type: 'application/pdf',
+    });
+    const created = makeOrder({
+      id: 'PO-0002',
+      productName: 'New Widget',
+      dueDate: '2026-05-05',
+    });
+    const attached = makeOrder({
+      ...created,
+      attachment: {
+        fileName: 'Factory Production Order.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: file.size,
+        updatedAt: '2026-05-01T10:00:00.000Z',
+      },
+    });
+    vi.mocked(ordersApi.createOrder).mockResolvedValueOnce(created);
+    vi.mocked(ordersApi.attachOrderDocument).mockResolvedValueOnce(attached);
+
+    const result = await store.createOrder(
+      { productName: 'New Widget', quantity: 10, unit: 'boxes', dueDate: '2026-05-05' },
+      file,
+    );
+
+    expect(ordersApi.attachOrderDocument).toHaveBeenCalledWith('PO-0002', file);
+    expect(result).toEqual({ ok: true, order: attached });
+    expect(store.sortedOrders.find((order) => order.id === 'PO-0002')?.attachment).toEqual(
+      attached.attachment,
+    );
+    expect(store.notice).toMatchObject({
+      kind: 'success',
+      message: 'Order PO-0002 created with the document attached.',
+    });
+  });
+
+  it('createOrder still succeeds with a warning when the document upload fails', async () => {
+    const store = useOrdersStore();
+    const created = makeOrder({ id: 'PO-0001' });
+    vi.mocked(ordersApi.createOrder).mockResolvedValueOnce(created);
+    vi.mocked(ordersApi.attachOrderDocument).mockRejectedValueOnce(
+      new ApiError(502, 'INTERNAL_ERROR', 'Document storage is unavailable.'),
+    );
+
+    const result = await store.createOrder(
+      { productName: 'Widget A', quantity: 120, unit: 'pcs', dueDate: '2026-05-20' },
+      new File(['%PDF-1.4'], 'order.pdf', { type: 'application/pdf' }),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      order: created,
+      attachmentError: 'Document storage is unavailable.',
+    });
+    expect(store.orders).toHaveLength(1);
+    expect(store.notice).toMatchObject({ kind: 'error' });
+  });
+
+  it('attachDocument and removeDocument update the stored order', async () => {
+    const store = useOrdersStore();
+    const original = makeOrder();
+    store.$patch({ orders: [original], loadStatus: 'ready' });
+    const file = new File(['png'], 'reference.png', { type: 'image/png' });
+    const attached = makeOrder({
+      attachment: {
+        fileName: 'reference.png',
+        mimeType: 'image/png',
+        sizeBytes: 3,
+        updatedAt: '2026-05-01T10:00:00.000Z',
+      },
+    });
+    vi.mocked(ordersApi.attachOrderDocument).mockResolvedValueOnce(attached);
+
+    const attachOutcome = await store.attachDocument('PO-0001', file);
+
+    expect(ordersApi.attachOrderDocument).toHaveBeenCalledWith('PO-0001', file);
+    expect(attachOutcome).toEqual({ ok: true, order: attached });
+    expect(store.orders[0]).toEqual(attached);
+    expect(store.pendingIds).toEqual([]);
+    expect(store.notice).toMatchObject({
+      kind: 'success',
+      message: 'Document attached to order PO-0001.',
+    });
+
+    const cleared = makeOrder({ attachment: null });
+    vi.mocked(ordersApi.removeOrderDocument).mockResolvedValueOnce(cleared);
+
+    const removeOutcome = await store.removeDocument('PO-0001');
+
+    expect(ordersApi.removeOrderDocument).toHaveBeenCalledWith('PO-0001');
+    expect(removeOutcome).toEqual({ ok: true, order: cleared });
+    expect(store.orders[0]?.attachment).toBeNull();
+    expect(store.notice).toMatchObject({
+      kind: 'success',
+      message: 'Document removed from order PO-0001.',
+    });
   });
 
   it('createOrder preserves server field errors for the form', async () => {

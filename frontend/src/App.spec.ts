@@ -14,6 +14,9 @@ vi.mock('./api/orders', () => ({
   updateOrderStatus: vi.fn(),
   dropOrder: vi.fn(),
   extractOrderDocument: vi.fn(),
+  attachOrderDocument: vi.fn(),
+  removeOrderDocument: vi.fn(),
+  fetchOrderDocument: vi.fn(),
 }));
 
 let wrapper: VueWrapper | null = null;
@@ -41,6 +44,7 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
     completedBy: null,
     droppedBy: null,
     droppedAt: null,
+    attachment: null,
     ...overrides,
   };
 }
@@ -60,6 +64,7 @@ beforeEach(() => {
   vi.mocked(ordersApi.fetchOrders).mockReset();
   vi.mocked(ordersApi.fetchOrderHistory).mockReset().mockResolvedValue([]);
   vi.mocked(ordersApi.updateOrderStatus).mockReset();
+  vi.mocked(ordersApi.fetchOrderDocument).mockReset();
   if (typeof HTMLDialogElement !== 'undefined') {
     if (!HTMLDialogElement.prototype.showModal) {
       HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -87,7 +92,8 @@ describe('App', () => {
     const { wrapper } = await mountApp();
 
     expect(wrapper.find('.orders-section__count').text()).toBe('Loading orders…');
-    expect(wrapper.find('.sort-control').exists()).toBe(false);
+    expect(wrapper.find('.order-tools-toggle').exists()).toBe(false);
+    expect(wrapper.find('.orders-section__sort-state').exists()).toBe(false);
 
     pending.resolve([]);
     await flushPromises();
@@ -127,7 +133,7 @@ describe('App', () => {
     expect(wrapper.find('.complete-panel').exists()).toBe(false);
   });
 
-  it('filters the queue from summary cards and shows the priority explainer', async () => {
+  it('filters the queue from summary cards', async () => {
     const inProgress = makeOrder();
     const pending = makeOrder({
       id: 'PO-0001',
@@ -139,7 +145,10 @@ describe('App', () => {
     const { wrapper } = await mountApp();
     await flushPromises();
 
-    expect(wrapper.find('.priority-info__body').text()).toContain('Not AI');
+    expect(wrapper.find('.priority-head .priority-info-trigger').exists()).toBe(true);
+    expect(wrapper.find('.order-tools-toggle').exists()).toBe(true);
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('Due date');
+    expect(wrapper.find('.priority-info').exists()).toBe(false);
     expect(wrapper.find('.priority-chip__max').text()).toBe('/100');
 
     const inProgressCard = wrapper
@@ -162,6 +171,245 @@ describe('App', () => {
     expect(inProgressCard?.attributes('aria-pressed')).toBe('false');
     expect(wrapper.find('.orders-section__count').text()).toBe('2 orders');
     expect(wrapper.findAll('.orders-table tbody tr.order-row')).toHaveLength(2);
+  });
+
+  it('sorts the queue from table headers and toggles direction on repeated clicks', async () => {
+    const late = makeOrder({
+      id: 'PO-0001',
+      dueDate: '2026-06-10',
+      quantity: 40,
+      unit: 'boxes',
+    });
+    const early = makeOrder({
+      id: 'PO-0002',
+      dueDate: '2026-05-10',
+      quantity: 900,
+      unit: 'pcs',
+    });
+    vi.mocked(ordersApi.fetchOrders).mockResolvedValue([late, early]);
+    const { wrapper } = await mountApp();
+    await flushPromises();
+
+    const headerButton = (label: string) =>
+      wrapper.findAll('.orders-table thead .sort-button').find((button) => button.text() === label);
+    const rowIds = () =>
+      wrapper.findAll('.orders-table tbody tr.order-row .id-chip').map((chip) => chip.text());
+
+    expect(rowIds()).toEqual(['PO-0002', 'PO-0001']);
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('ascending');
+
+    await headerButton('Due date')?.trigger('click');
+    await flushPromises();
+    expect(rowIds()).toEqual(['PO-0001', 'PO-0002']);
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('descending');
+    expect(
+      wrapper
+        .findAll('.orders-table thead th')
+        .find((th) => th.text() === 'Due date')
+        ?.attributes('aria-sort'),
+    ).toBe('descending');
+
+    await headerButton('Quantity')?.trigger('click');
+    await flushPromises();
+    expect(rowIds()).toEqual(['PO-0001', 'PO-0002']);
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('Quantity');
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('ascending');
+
+    await headerButton('Quantity')?.trigger('click');
+    await flushPromises();
+    expect(rowIds()).toEqual(['PO-0002', 'PO-0001']);
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('descending');
+  });
+
+  it('applies advanced filters, shows removable chips, and clears an empty result', async () => {
+    const ordersList = [
+      makeOrder({
+        id: 'PO-0001',
+        productName: 'Replacement Parts',
+        quantity: 100,
+        unit: 'sets',
+        status: 'Pending',
+        dueDate: '2020-01-02',
+        startedBy: null,
+      }),
+      makeOrder({
+        id: 'PO-0002',
+        productName: 'Replacement Parts',
+        quantity: 250,
+        unit: 'sets',
+        status: 'In Progress',
+        dueDate: '2020-01-03',
+      }),
+      makeOrder({
+        id: 'PO-0003',
+        productName: 'Hydraulic Valve Assembly',
+        quantity: 80,
+        unit: 'boxes',
+        status: 'In Progress',
+        dueDate: '2020-01-04',
+      }),
+      makeOrder({
+        id: 'PO-0004',
+        productName: 'Control Units',
+        quantity: 50,
+        unit: 'pcs',
+        status: 'Completed',
+        dueDate: '2020-01-05',
+        completedBy: 'manager',
+      }),
+      makeOrder({
+        id: 'PO-0005',
+        productName: 'Replacement Parts',
+        quantity: 100,
+        unit: 'pcs',
+        status: 'Pending',
+        dueDate: '2020-01-06',
+        startedBy: null,
+      }),
+    ];
+    vi.mocked(ordersApi.fetchOrders).mockResolvedValue(ordersList);
+    const { wrapper } = await mountApp();
+    await flushPromises();
+
+    await wrapper.find('.order-tools-toggle').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.order-panel').exists()).toBe(true);
+
+    const rowIds = () =>
+      wrapper.findAll('.orders-table tbody tr.order-row .id-chip').map((chip) => chip.text());
+    const unitChip = (label: string) =>
+      wrapper.findAll('.unit-chip').find((chip) => chip.text() === label);
+
+    await wrapper.find('#order-panel-product').setValue('Replacement');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__count').text()).toBe('3 of 5 orders');
+    expect(rowIds()).toEqual(['PO-0001', 'PO-0002', 'PO-0005']);
+
+    await wrapper.find('#order-panel-status').setValue('Pending');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__count').text()).toBe('2 of 5 orders');
+    expect(rowIds()).toEqual(['PO-0001', 'PO-0005']);
+
+    await wrapper.find('#order-panel-quantity-op').setValue('lte');
+    await flushPromises();
+    await wrapper.find('[aria-label="Quantity value"]').setValue('100');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__count').text()).toBe('2 of 5 orders');
+
+    await unitChip('sets')?.trigger('click');
+    await flushPromises();
+    await unitChip('boxes')?.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__count').text()).toBe('1 of 5 orders');
+    expect(rowIds()).toEqual(['PO-0001']);
+
+    await wrapper.find('#order-panel-priority').setValue('50');
+    await flushPromises();
+    expect(wrapper.find('.order-panel__result').text()).toBe('Showing 1 of 5 orders');
+    expect(wrapper.findAll('.filter-chip').map((chip) => chip.text())).toEqual([
+      'Product: Replacement',
+      'Status: Pending',
+      'Quantity ≤ 100',
+      'Units: boxes, sets',
+      'Priority ≥ 50',
+    ]);
+
+    const unitsChip = wrapper
+      .findAll('.filter-chip')
+      .find((chip) => chip.text().startsWith('Units:'));
+    await unitsChip?.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__count').text()).toBe('2 of 5 orders');
+    expect(rowIds()).toEqual(['PO-0001', 'PO-0005']);
+
+    await wrapper.find('#order-panel-product').setValue('zzzz');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__count').text()).toBe('0 of 5 orders');
+    expect(wrapper.find('.orders-table').exists()).toBe(false);
+    expect(wrapper.find('.filter-empty__title').text()).toBe(
+      'No orders match the current filters.',
+    );
+
+    await wrapper.find('.filter-empty button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.filter-empty').exists()).toBe(false);
+    expect(wrapper.find('.orders-section__count').text()).toBe('5 orders');
+    expect(rowIds()).toHaveLength(5);
+    expect(wrapper.findAll('.filter-chip')).toHaveLength(0);
+    expect(wrapper.find('.order-panel__result').text()).toBe('Showing 5 of 5 orders');
+  });
+
+  it('resets sort and filters from the panel reset control', async () => {
+    const late = makeOrder({ id: 'PO-0001', dueDate: '2026-06-10', quantity: 900 });
+    const early = makeOrder({ id: 'PO-0002', dueDate: '2026-05-10', quantity: 40 });
+    vi.mocked(ordersApi.fetchOrders).mockResolvedValue([late, early]);
+    const { wrapper } = await mountApp();
+    await flushPromises();
+
+    const dueDateHeader = wrapper
+      .findAll('.orders-table thead .sort-button')
+      .find((button) => button.text() === 'Due date');
+    await dueDateHeader?.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('descending');
+
+    await wrapper.find('.order-tools-toggle').trigger('click');
+    await flushPromises();
+    await wrapper.find('.order-panel__reset').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('Due date');
+    expect(wrapper.find('.orders-section__sort-state').text()).toContain('ascending');
+    expect(wrapper.find('.order-panel__reset').exists()).toBe(false);
+    expect(
+      wrapper.findAll('.orders-table tbody tr.order-row .id-chip').map((chip) => chip.text()),
+    ).toEqual(['PO-0002', 'PO-0001']);
+  });
+
+  it('opens the document popup from the order document icon and previews the file', async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn(() => 'blob:document-preview'),
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
+    try {
+      const order = makeOrder({
+        attachment: {
+          fileName: 'bracket-photo.png',
+          mimeType: 'image/png',
+          sizeBytes: 4,
+          updatedAt: '2026-05-01T08:00:00.000Z',
+        },
+      });
+      vi.mocked(ordersApi.fetchOrders).mockResolvedValue([order]);
+      vi.mocked(ordersApi.fetchOrderDocument).mockResolvedValue(
+        new Blob(['png'], { type: 'image/png' }),
+      );
+      const { wrapper } = await mountApp();
+      await flushPromises();
+
+      const documentButton = wrapper.find('.orders-table .doc-button--attached');
+      expect(documentButton.exists()).toBe(true);
+      expect(documentButton.attributes('aria-label')).toBe(
+        'View document for order PO-0002: bracket-photo.png',
+      );
+
+      await documentButton.trigger('click');
+      await flushPromises();
+
+      expect(ordersApi.fetchOrderDocument).toHaveBeenCalledWith('PO-0002', expect.any(AbortSignal));
+      expect(wrapper.find('.document-panel').exists()).toBe(true);
+      expect(wrapper.find('.document-panel__image').attributes('src')).toBe(
+        'blob:document-preview',
+      );
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, 'createObjectURL', originalCreate);
+      else Reflect.deleteProperty(URL, 'createObjectURL');
+      if (originalRevoke) Object.defineProperty(URL, 'revokeObjectURL', originalRevoke);
+      else Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
   });
 
   it('opens the create-order dialog with the N shortcut outside editable fields', async () => {

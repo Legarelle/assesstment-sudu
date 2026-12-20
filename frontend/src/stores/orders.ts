@@ -1,15 +1,24 @@
 import { defineStore } from 'pinia';
 import { ApiError } from '../api/client';
 import {
+  attachOrderDocument as attachOrderDocumentApi,
   createOrder as createOrderApi,
   dropOrder as dropOrderApi,
   fetchOrderHistory as fetchOrderHistoryApi,
   fetchOrders as fetchOrdersApi,
+  removeOrderDocument as removeOrderDocumentApi,
   updateOrderStatus as updateOrderStatusApi,
 } from '../api/orders';
 import type { CreateOrderPayload, ErrorDetail, Order, OrderStatus } from '../types/order';
 import { getDueInfo, isDueSoonBucket, toCalendarDate } from '../utils/calendarDate';
-import { sortOrders, type SortMode } from '../utils/sorting';
+import {
+  DEFAULT_SORT,
+  nextSortState,
+  sortOrdersBy,
+  type SortDirection,
+  type SortField,
+  type SortState,
+} from '../utils/sorting';
 import { useAuthStore } from './auth';
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -27,16 +36,22 @@ export interface FetchOrdersOutcome {
 }
 
 export type CreateOrderOutcome =
-  | { ok: true; order: Order }
+  | { ok: true; order: Order; attachmentError?: string }
   | { ok: false; message: string; fieldErrors: ErrorDetail[]; unauthorized: boolean };
 
 export type DropOrderOutcome =
-  | { ok: true; order: Order }
-  | { ok: false; message: string; unauthorized: boolean };
+  { ok: true; order: Order } | { ok: false; message: string; unauthorized: boolean };
+
+export type AttachmentOutcome =
+  { ok: true; order: Order } | { ok: false; message: string; unauthorized: boolean };
 
 function userMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) return error.message;
   return fallback;
+}
+
+function replaceOrder(orders: Order[], updated: Order): Order[] {
+  return orders.map((order) => (order.id === updated.id ? updated : order));
 }
 
 function sortHistory(orders: Order[]): Order[] {
@@ -63,7 +78,8 @@ export const useOrdersStore = defineStore('orders', {
     notice: null as Notice | null,
     noticeSeq: 0,
     today: toCalendarDate(new Date()),
-    sortMode: 'dueDate' as SortMode,
+    sortField: DEFAULT_SORT.field as SortField,
+    sortDirection: DEFAULT_SORT.direction as SortDirection,
   }),
 
   getters: {
@@ -97,7 +113,11 @@ export const useOrdersStore = defineStore('orders', {
     },
 
     sortedOrders(): Order[] {
-      return sortOrders(this.orders, this.sortMode, this.today);
+      return sortOrdersBy(
+        this.orders,
+        { field: this.sortField, direction: this.sortDirection },
+        this.today,
+      );
     },
 
     historyCount: (state): number => state.history.length,
@@ -121,8 +141,15 @@ export const useOrdersStore = defineStore('orders', {
       this.actionError = null;
     },
 
-    setSortMode(mode: SortMode): void {
-      this.sortMode = mode;
+    setSort(sort: SortState): void {
+      this.sortField = sort.field;
+      this.sortDirection = sort.direction;
+    },
+
+    toggleSort(field: SortField): void {
+      const next = nextSortState({ field: this.sortField, direction: this.sortDirection }, field);
+      this.sortField = next.field;
+      this.sortDirection = next.direction;
     },
 
     refreshToday(): void {
@@ -140,7 +167,8 @@ export const useOrdersStore = defineStore('orders', {
       this.isCreating = false;
       this.actionError = null;
       this.notice = null;
-      this.sortMode = 'dueDate';
+      this.sortField = DEFAULT_SORT.field;
+      this.sortDirection = DEFAULT_SORT.direction;
     },
 
     async fetchOrders(): Promise<FetchOrdersOutcome> {
@@ -150,7 +178,7 @@ export const useOrdersStore = defineStore('orders', {
       this.today = toCalendarDate(new Date());
       try {
         const orders = await fetchOrdersApi();
-        this.orders = sortOrders(orders, this.sortMode, this.today);
+        this.orders = orders;
         this.loadStatus = 'ready';
         return { ok: true, unauthorized: false };
       } catch (error) {
@@ -195,7 +223,10 @@ export const useOrdersStore = defineStore('orders', {
       }
     },
 
-    async createOrder(payload: CreateOrderPayload): Promise<CreateOrderOutcome> {
+    async createOrder(
+      payload: CreateOrderPayload,
+      attachment?: File | null,
+    ): Promise<CreateOrderOutcome> {
       if (this.isCreating) {
         return {
           ok: false,
@@ -207,9 +238,38 @@ export const useOrdersStore = defineStore('orders', {
       this.isCreating = true;
       try {
         const order = await createOrderApi(payload);
-        this.orders = sortOrders([...this.orders, order], this.sortMode, this.today);
-        this.setNotice('success', `Order ${order.id} created.`);
-        return { ok: true, order };
+        let savedOrder = order;
+        let attachmentError: string | undefined;
+        if (attachment) {
+          try {
+            savedOrder = await attachOrderDocumentApi(order.id, attachment);
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 401) {
+              useAuthStore().sessionExpired();
+            }
+            attachmentError = userMessage(
+              error,
+              'Unable to attach the document. Please try again.',
+            );
+          }
+        }
+        this.orders = [...this.orders, savedOrder];
+        if (attachmentError) {
+          this.setNotice(
+            'error',
+            `Order ${order.id} created, but the document could not be attached. ${attachmentError}`,
+          );
+        } else {
+          this.setNotice(
+            'success',
+            attachment
+              ? `Order ${order.id} created with the document attached.`
+              : `Order ${order.id} created.`,
+          );
+        }
+        return attachmentError
+          ? { ok: true, order: savedOrder, attachmentError }
+          : { ok: true, order: savedOrder };
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           useAuthStore().sessionExpired();
@@ -225,6 +285,66 @@ export const useOrdersStore = defineStore('orders', {
         };
       } finally {
         this.isCreating = false;
+      }
+    },
+
+    async attachDocument(id: string, file: File): Promise<AttachmentOutcome> {
+      if (this.pendingIds.includes(id)) {
+        return { ok: false, message: 'This order is already being updated.', unauthorized: false };
+      }
+      const existing =
+        this.orders.find((order) => order.id === id) ??
+        this.history.find((order) => order.id === id);
+      this.pendingIds = [...this.pendingIds, id];
+      try {
+        const updated = await attachOrderDocumentApi(id, file);
+        this.orders = replaceOrder(this.orders, updated);
+        this.history = replaceOrder(this.history, updated);
+        this.setNotice(
+          'success',
+          existing?.attachment
+            ? `Document updated for order ${updated.id}.`
+            : `Document attached to order ${updated.id}.`,
+        );
+        return { ok: true, order: updated };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          useAuthStore().sessionExpired();
+          return { ok: false, message: error.message, unauthorized: true };
+        }
+        return {
+          ok: false,
+          message: userMessage(error, 'Unable to attach the document. Please try again.'),
+          unauthorized: false,
+        };
+      } finally {
+        this.pendingIds = this.pendingIds.filter((pendingId) => pendingId !== id);
+      }
+    },
+
+    async removeDocument(id: string): Promise<AttachmentOutcome> {
+      if (this.pendingIds.includes(id)) {
+        return { ok: false, message: 'This order is already being updated.', unauthorized: false };
+      }
+      this.pendingIds = [...this.pendingIds, id];
+      try {
+        const updated = await removeOrderDocumentApi(id);
+        this.orders = replaceOrder(this.orders, updated);
+        this.history = replaceOrder(this.history, updated);
+        this.setNotice('success', `Document removed from order ${updated.id}.`);
+        return { ok: true, order: updated };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          useAuthStore().sessionExpired();
+          return { ok: false, message: error.message, unauthorized: true };
+        }
+        return {
+          ok: false,
+          message: userMessage(error, 'Unable to remove the document. Please try again.'),
+          unauthorized: false,
+        };
+      } finally {
+        this.pendingIds = this.pendingIds.filter((pendingId) => pendingId !== id);
       }
     },
 

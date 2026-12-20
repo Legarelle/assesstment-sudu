@@ -9,15 +9,42 @@ import EmptyState from './components/EmptyState.vue';
 import ErrorBanner from './components/ErrorBanner.vue';
 import LoginView from './components/LoginView.vue';
 import OrderCardList from './components/OrderCardList.vue';
+import OrderDocumentDialog from './components/OrderDocumentDialog.vue';
+import OrderFilterPanel from './components/OrderFilterPanel.vue';
 import OrderHistory from './components/OrderHistory.vue';
 import OrdersTable from './components/OrdersTable.vue';
-import PriorityInfo from './components/PriorityInfo.vue';
 import SummaryStrip from './components/SummaryStrip.vue';
 import { useAuthStore } from './stores/auth';
 import { useOrdersStore } from './stores/orders';
 import type { Order, OrderStatus } from './types/order';
-import { filterOrders, ORDER_FILTER_LABELS, type OrderFilter } from './utils/filters';
+import {
+  createEmptyAdvancedFilters,
+  describeAdvancedFilters,
+  filterOrders,
+  filterOrdersAdvanced,
+  removeAdvancedFilter,
+  type AdvancedFilterKey,
+  type AdvancedOrderFilters,
+  type OrderFilter,
+} from './utils/filters';
 import { oauthErrorMessage, parseOAuthRedirect } from './utils/oauthRedirect';
+import { DEFAULT_SORT, SORT_FIELD_LABELS, type SortField, type SortState } from './utils/sorting';
+
+const QUICK_FILTER_CHIP_LABELS: Record<OrderFilter, string> = {
+  all: 'All orders',
+  overdue: 'Overdue',
+  'due-soon': 'Due within 7 days',
+  pending: 'Pending',
+  'in-progress': 'In progress',
+  completed: 'Completed',
+};
+
+type ActiveFilterChipKey = 'quick' | AdvancedFilterKey;
+
+interface ActiveFilterChip {
+  key: ActiveFilterChipKey;
+  label: string;
+}
 
 const orders = useOrdersStore();
 const auth = useAuthStore();
@@ -39,10 +66,15 @@ const headerRef = ref<InstanceType<typeof AppHeader> | null>(null);
 const isCreateOpen = ref(false);
 const dropTarget = ref<Order | null>(null);
 const completeTarget = ref<Order | null>(null);
+const documentTarget = ref<Order | null>(null);
 const activeFilter = ref<OrderFilter>('all');
+const advancedFilters = ref<AdvancedOrderFilters>(createEmptyAdvancedFilters());
+const orderToolsOpen = ref(false);
+const orderToolsToggle = ref<HTMLButtonElement | null>(null);
 let createTrigger: HTMLElement | null = null;
 let dropTrigger: HTMLElement | null = null;
 let completeTrigger: HTMLElement | null = null;
+let documentTrigger: HTMLElement | null = null;
 
 const showLogin = computed(() => auth.status === 'login-required');
 const isInitialLoading = computed(
@@ -50,15 +82,48 @@ const isInitialLoading = computed(
 );
 const showDashboardContent = computed(() => loadStatus.value === 'ready');
 const showOrdersList = computed(() => loadStatus.value === 'ready' && orders.orders.length > 0);
+const sortState = computed<SortState>(() => ({
+  field: orders.sortField,
+  direction: orders.sortDirection,
+}));
+const sortSummary = computed(() => ({
+  label: SORT_FIELD_LABELS[sortState.value.field],
+  directionLabel: sortState.value.direction === 'asc' ? 'ascending' : 'descending',
+}));
+const advancedFilterChips = computed(() => describeAdvancedFilters(advancedFilters.value));
+const hasAdvancedFilters = computed(() => advancedFilterChips.value.length > 0);
+const activeFilterChips = computed<ActiveFilterChip[]>(() => {
+  const chips: ActiveFilterChip[] = [];
+  if (activeFilter.value !== 'all') {
+    chips.push({
+      key: 'quick',
+      label: `View: ${QUICK_FILTER_CHIP_LABELS[activeFilter.value]}`,
+    });
+  }
+  for (const chip of advancedFilterChips.value) {
+    chips.push({ key: chip.key, label: chip.label });
+  }
+  return chips;
+});
+const hasAnyFilters = computed(() => activeFilterChips.value.length > 0);
+const canResetOrderTools = computed(
+  () =>
+    hasAnyFilters.value ||
+    sortState.value.field !== DEFAULT_SORT.field ||
+    sortState.value.direction !== DEFAULT_SORT.direction,
+);
 const filteredOrders = computed(() =>
-  filterOrders(orders.sortedOrders, activeFilter.value, orders.today),
+  filterOrdersAdvanced(
+    filterOrders(orders.sortedOrders, activeFilter.value, orders.today),
+    advancedFilters.value,
+    orders.today,
+  ),
 );
 const showListComponents = computed(
   () => isInitialLoading.value || (showOrdersList.value && filteredOrders.value.length > 0),
 );
 const showFilterEmpty = computed(
-  () =>
-    showDashboardContent.value && activeFilter.value !== 'all' && filteredOrders.value.length === 0,
+  () => showDashboardContent.value && hasAnyFilters.value && filteredOrders.value.length === 0,
 );
 
 async function loadDashboard(): Promise<void> {
@@ -77,12 +142,16 @@ watch(
     } else if (status === 'login-required' && previous === 'authenticated') {
       orders.reset();
       activeFilter.value = 'all';
+      advancedFilters.value = createEmptyAdvancedFilters();
+      orderToolsOpen.value = false;
       isCreateOpen.value = false;
       createTrigger = null;
       dropTarget.value = null;
       dropTrigger = null;
       completeTarget.value = null;
       completeTrigger = null;
+      documentTarget.value = null;
+      documentTrigger = null;
     }
   },
 );
@@ -114,6 +183,51 @@ function handleCreateOrdered(_orderId: string): void {
 
 function handleFilterUpdate(filter: OrderFilter): void {
   activeFilter.value = filter;
+  if (filter !== 'all' && advancedFilters.value.status !== 'all') {
+    advancedFilters.value = { ...advancedFilters.value, status: 'all' };
+  }
+}
+
+function handleAdvancedFiltersUpdate(filters: AdvancedOrderFilters): void {
+  advancedFilters.value = filters;
+  if (filters.status !== 'all' && activeFilter.value !== 'all') {
+    activeFilter.value = 'all';
+  }
+}
+
+function handleSortUpdate(sort: SortState): void {
+  orders.setSort(sort);
+}
+
+function handleHeaderSort(field: SortField): void {
+  orders.toggleSort(field);
+}
+
+function toggleOrderTools(): void {
+  orderToolsOpen.value = !orderToolsOpen.value;
+}
+
+function closeOrderTools(): void {
+  orderToolsOpen.value = false;
+  void nextTick(() => orderToolsToggle.value?.focus());
+}
+
+function clearFilters(): void {
+  activeFilter.value = 'all';
+  advancedFilters.value = createEmptyAdvancedFilters();
+}
+
+function resetOrderTools(): void {
+  clearFilters();
+  orders.setSort({ ...DEFAULT_SORT });
+}
+
+function removeFilterChip(key: ActiveFilterChipKey): void {
+  if (key === 'quick') {
+    activeFilter.value = 'all';
+    return;
+  }
+  advancedFilters.value = removeAdvancedFilter(advancedFilters.value, key);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -125,7 +239,15 @@ function isEditableTarget(target: EventTarget | null): boolean {
 function handleShortcutKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key.toLowerCase() !== 'n') return;
-  if (showLogin.value || isCreateOpen.value || completeTarget.value || dropTarget.value) return;
+  if (
+    showLogin.value ||
+    isCreateOpen.value ||
+    completeTarget.value ||
+    dropTarget.value ||
+    documentTarget.value
+  ) {
+    return;
+  }
   if (isEditableTarget(event.target)) return;
   event.preventDefault();
   openCreateForm();
@@ -182,9 +304,24 @@ function handleDropOpenChange(value: boolean): void {
   });
 }
 
-function handleSortChange(event: Event): void {
-  const target = event.target as HTMLSelectElement;
-  orders.setSortMode(target.value === 'priority' ? 'priority' : 'dueDate');
+function openDocumentDialog(order: Order): void {
+  documentTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  documentTarget.value = order;
+}
+
+function handleDocumentOpenChange(value: boolean): void {
+  if (value) return;
+  documentTarget.value = null;
+  const trigger = documentTrigger;
+  documentTrigger = null;
+  void nextTick(() => {
+    if (trigger?.isConnected) trigger.focus();
+    else headerRef.value?.focusCreateButton();
+  });
+}
+
+function handleDocumentUpdated(order: Order): void {
+  documentTarget.value = order;
 }
 
 function handleVisibilityChange(): void {
@@ -266,42 +403,133 @@ onBeforeUnmount(() => {
           <div class="orders-section__toolbar">
             <h2 id="orders-heading" class="orders-section__heading">Order queue</h2>
             <div class="orders-section__controls">
-              <p v-if="isInitialLoading" class="orders-section__count">Loading orders…</p>
-              <p v-else-if="activeFilter === 'all'" class="orders-section__count">
-                {{ orders.totalOrders }} {{ orders.totalOrders === 1 ? 'order' : 'orders' }}
-              </p>
-              <p v-else class="orders-section__count">
-                {{ filteredOrders.length }} of {{ orders.totalOrders }}
-                {{ orders.totalOrders === 1 ? 'order' : 'orders' }}
-              </p>
-              <div v-if="!isInitialLoading" class="sort-control">
-                <label class="sort-control__label" for="order-sort">Sort by</label>
-                <div class="sort-control__field">
-                  <select
-                    id="order-sort"
-                    class="sort-control__select"
-                    :value="orders.sortMode"
-                    @change="handleSortChange"
-                  >
-                    <option value="dueDate">Due date (default)</option>
-                    <option value="priority">Priority score (heuristic)</option>
-                  </select>
-                  <svg class="sort-control__chevron" viewBox="0 0 16 16" aria-hidden="true">
+              <div class="orders-section__meta">
+                <p v-if="isInitialLoading" class="orders-section__count">Loading orders…</p>
+                <p v-else-if="hasAnyFilters" class="orders-section__count">
+                  {{ filteredOrders.length }} of {{ orders.totalOrders }}
+                  {{ orders.totalOrders === 1 ? 'order' : 'orders' }}
+                </p>
+                <p v-else class="orders-section__count">
+                  {{ orders.totalOrders }} {{ orders.totalOrders === 1 ? 'order' : 'orders' }}
+                </p>
+                <p v-if="!isInitialLoading" class="orders-section__sort-state" aria-live="polite">
+                  <span class="orders-section__sort-prefix">Sorted by</span>
+                  <strong class="orders-section__sort-field">{{ sortSummary.label }}</strong>
+                  <svg class="orders-section__sort-arrow" viewBox="0 0 12 12" aria-hidden="true">
                     <path
-                      d="m3.5 6 4.5 4.5L12.5 6"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.9"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
+                      v-if="sortState.direction === 'asc'"
+                      d="M6 2.5 10 8H2L6 2.5Z"
+                      fill="currentColor"
                     />
+                    <path v-else d="M6 9.5 2 4h8L6 9.5Z" fill="currentColor" />
                   </svg>
-                </div>
+                  <span class="sr-only">{{ sortSummary.directionLabel }}</span>
+                </p>
               </div>
+              <button
+                v-if="!isInitialLoading"
+                ref="orderToolsToggle"
+                type="button"
+                class="btn btn--secondary order-tools-toggle"
+                :aria-expanded="orderToolsOpen ? 'true' : 'false'"
+                aria-controls="order-tools-panel"
+                @click="toggleOrderTools"
+              >
+                <svg class="order-tools-toggle__icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    d="M3 6h8M14.5 6H17M3 10h3M8.5 10H17M3 14h9M15.5 14H17"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                  />
+                  <circle
+                    cx="12.5"
+                    cy="6"
+                    r="1.7"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                  <circle
+                    cx="6.8"
+                    cy="10"
+                    r="1.7"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                  <circle
+                    cx="13.5"
+                    cy="14"
+                    r="1.7"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                </svg>
+                <span>Sort &amp; filter</span>
+                <span v-if="hasAdvancedFilters" class="order-tools-toggle__badge">
+                  {{ advancedFilterChips.length }}
+                </span>
+                <svg
+                  class="order-tools-toggle__chevron"
+                  :class="{ 'is-open': orderToolsOpen }"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="m3.5 6 4.5 4.5L12.5 6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
             </div>
           </div>
 
-          <PriorityInfo />
+          <div v-if="hasAnyFilters" class="active-filters" aria-label="Active filters">
+            <span class="active-filters__label">Active filters</span>
+            <button
+              v-for="chip in activeFilterChips"
+              :key="chip.key"
+              type="button"
+              class="filter-chip"
+              :aria-label="`Remove filter: ${chip.label}`"
+              @click="removeFilterChip(chip.key)"
+            >
+              <span>{{ chip.label }}</span>
+              <svg class="filter-chip__icon" viewBox="0 0 12 12" aria-hidden="true">
+                <path
+                  d="m2.5 2.5 7 7m0-7-7 7"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <button type="button" class="active-filters__clear" @click="clearFilters">
+              Clear all
+            </button>
+          </div>
+
+          <Transition name="order-panel">
+            <OrderFilterPanel
+              v-if="orderToolsOpen && !isInitialLoading"
+              :filters="advancedFilters"
+              :sort="sortState"
+              :result-count="filteredOrders.length"
+              :total-count="orders.totalOrders"
+              :can-reset="canResetOrderTools"
+              @update:filters="handleAdvancedFiltersUpdate"
+              @update:sort="handleSortUpdate"
+              @reset="resetOrderTools"
+              @close="closeOrderTools"
+            />
+          </Transition>
 
           <ErrorBanner
             v-if="actionError"
@@ -312,12 +540,12 @@ onBeforeUnmount(() => {
           />
 
           <div v-if="showFilterEmpty" class="filter-empty">
-            <p class="filter-empty__title">
-              No {{ ORDER_FILTER_LABELS[activeFilter] }} orders in the queue.
+            <p class="filter-empty__title">No orders match the current filters.</p>
+            <p class="filter-empty__text">
+              Try widening or clearing filters. Summary counts still reflect all loaded orders.
             </p>
-            <p class="filter-empty__text">Summary counts still reflect all loaded orders.</p>
-            <button type="button" class="btn btn--ghost btn--sm" @click="handleFilterUpdate('all')">
-              Show all orders
+            <button type="button" class="btn btn--ghost btn--sm" @click="clearFilters">
+              Clear all filters
             </button>
           </div>
 
@@ -327,8 +555,12 @@ onBeforeUnmount(() => {
               :pending-ids="pendingIds"
               :today="today"
               :loading="isInitialLoading"
+              :sort-field="orders.sortField"
+              :sort-direction="orders.sortDirection"
               @advance="handleAdvance"
               @drop="openDropDialog"
+              @open-document="openDocumentDialog"
+              @sort="handleHeaderSort"
             />
           </div>
 
@@ -340,6 +572,7 @@ onBeforeUnmount(() => {
               :loading="isInitialLoading"
               @advance="handleAdvance"
               @drop="openDropDialog"
+              @open-document="openDocumentDialog"
             />
           </div>
         </section>
@@ -350,6 +583,7 @@ onBeforeUnmount(() => {
           :status="historyStatus"
           :error="historyError"
           @retry="orders.fetchHistory()"
+          @open-document="openDocumentDialog"
         />
       </main>
 
@@ -367,6 +601,11 @@ onBeforeUnmount(() => {
 
     <DropOrderDialog :order="dropTarget" @update:open="handleDropOpenChange" />
     <CompleteOrderDialog :order="completeTarget" @update:open="handleCompleteOpenChange" />
+    <OrderDocumentDialog
+      :order="documentTarget"
+      @update:open="handleDocumentOpenChange"
+      @updated="handleDocumentUpdated"
+    />
   </template>
 
   <div class="live-region" role="status" aria-live="polite" aria-atomic="true">
@@ -447,13 +686,40 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
+}
+
+.orders-section__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
 }
 
 .orders-section__count {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+.orders-section__sort-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.orders-section__sort-field {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.orders-section__sort-arrow {
+  width: 0.6rem;
+  height: 0.6rem;
+  color: var(--color-text);
 }
 
 .filter-empty {
@@ -477,74 +743,152 @@ onBeforeUnmount(() => {
   font-size: var(--text-sm);
 }
 
-.sort-control {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.sort-control__label {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.sort-control__field {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.sort-control__select {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
+.order-tools-toggle {
   min-height: 40px;
-  padding: 0.35rem 2.15rem 0.35rem 0.75rem;
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  padding: 0.35rem 0.7rem;
+  border-color: var(--color-border-strong);
   background: var(--color-surface);
   box-shadow: 2px 2px 0 var(--color-border);
   color: var(--color-text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
   transition:
     background-color var(--duration-fast) ease,
     box-shadow var(--duration-fast) ease,
     transform var(--duration-fast) ease;
 }
 
-.sort-control__select:hover {
+.order-tools-toggle:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
   background: var(--color-surface-hover);
+  color: var(--color-text);
 }
 
-.sort-control__select:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.sort-control__select:active {
+.order-tools-toggle:active,
+.order-tools-toggle[aria-expanded='true'] {
   box-shadow: 1px 1px 0 var(--color-border);
   transform: translate(1px, 1px);
 }
 
-.sort-control__select option {
+.order-tools-toggle[aria-expanded='true'] {
+  background: var(--color-bg-elevated);
+}
+
+.order-tools-toggle__icon {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.order-tools-toggle__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-text);
+  color: var(--color-bg-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.order-tools-toggle__chevron {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  transition: transform var(--duration-fast) ease;
+}
+
+.order-tools-toggle__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.active-filters__label {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 30px;
+  padding: 0.15rem 0.45rem 0.15rem 0.55rem;
+  border: var(--border-width) solid var(--color-border-strong);
   background: var(--color-surface);
+  box-shadow: 2px 2px 0 var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.filter-chip:active {
+  box-shadow: 1px 1px 0 var(--color-border);
+  transform: translate(1px, 1px);
+}
+
+.filter-chip__icon {
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+}
+
+.active-filters__clear {
+  min-height: 30px;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.active-filters__clear:hover {
   color: var(--color-text);
 }
 
-.sort-control__chevron {
-  position: absolute;
-  top: 50%;
-  right: 0.7rem;
-  width: 0.9rem;
-  height: 0.9rem;
-  color: var(--color-text);
-  transform: translateY(-50%);
-  pointer-events: none;
+.order-panel-enter-active,
+.order-panel-leave-active {
+  transition:
+    opacity var(--duration-fast) ease,
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.order-panel-enter-from,
+.order-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 .app-footer {
@@ -633,23 +977,22 @@ onBeforeUnmount(() => {
 
   .orders-section__controls {
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2) var(--space-3);
   }
 
-  .sort-control {
-    flex: 1;
-    justify-content: flex-end;
-    min-width: 0;
+  .orders-section__meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
   }
 
-  .sort-control__field {
-    flex: 1;
-    min-width: 0;
+  .orders-section__sort-state {
+    white-space: normal;
   }
 
-  .sort-control__select {
-    min-width: 0;
-    min-height: 44px;
+  .filter-chip,
+  .active-filters__clear {
+    min-height: 36px;
   }
 
   .toast {

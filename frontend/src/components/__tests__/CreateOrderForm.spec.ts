@@ -14,6 +14,9 @@ vi.mock('../../api/orders', () => ({
   updateOrderStatus: vi.fn(),
   dropOrder: vi.fn(),
   extractOrderDocument: vi.fn(),
+  attachOrderDocument: vi.fn(),
+  removeOrderDocument: vi.fn(),
+  fetchOrderDocument: vi.fn(),
 }));
 
 let wrapper: VueWrapper | null = null;
@@ -69,6 +72,7 @@ function serverOrder(
     completedBy: null,
     droppedBy: null,
     droppedAt: null,
+    attachment: null,
   };
 }
 
@@ -242,14 +246,26 @@ describe('CreateOrderForm document import', () => {
         order: serverOrder('PO-0002', 'Hydraulic Valve Assembly', 80, 'boxes', '2026-12-28'),
       });
 
-    await selectFile(
-      wrapper,
-      new File(['%PDF-1.4'], 'multi-order.pdf', { type: 'application/pdf' }),
-    );
+    const sourceFile = new File(['%PDF-1.4'], 'multi-order.pdf', { type: 'application/pdf' });
+    await selectFile(wrapper, sourceFile);
+
+    expect(wrapper.find('.reference-doc__file-name').text()).toBe('multi-order.pdf');
+    expect(wrapper.find('.reference-doc__file-meta').text()).toContain('Linked from AI import');
+
     await wrapper.find('.create-form').trigger('submit');
     await flushPromises();
 
     expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(createSpy).toHaveBeenNthCalledWith(
+      1,
+      {
+        productName: 'Mounting Bracket Assembly',
+        quantity: 500,
+        unit: 'pcs',
+        dueDate: '2026-12-24',
+      },
+      sourceFile,
+    );
     expect(wrapper.emitted('created')).toEqual([['PO-0001']]);
     expect(wrapper.emitted('update:open')).toBeUndefined();
     expect(wrapper.find<HTMLInputElement>('#order-product-name').element.value).toBe(
@@ -261,11 +277,23 @@ describe('CreateOrderForm document import', () => {
       'Order PO-0001 created. 1 order remains',
     );
     expect(wrapper.find('.extracted-orders').exists()).toBe(false);
+    expect(wrapper.find('.reference-doc__file-name').text()).toBe('multi-order.pdf');
+    expect(wrapper.find('.reference-doc__file-meta').text()).toContain('Linked from AI import');
 
     await wrapper.find('.create-form').trigger('submit');
     await flushPromises();
 
     expect(createSpy).toHaveBeenCalledTimes(2);
+    expect(createSpy).toHaveBeenNthCalledWith(
+      2,
+      {
+        productName: 'Hydraulic Valve Assembly',
+        quantity: 80,
+        unit: 'boxes',
+        dueDate: '2026-12-28',
+      },
+      sourceFile,
+    );
     expect(wrapper.emitted('created')).toEqual([['PO-0001'], ['PO-0002']]);
     expect(wrapper.emitted('update:open')).toEqual([[false]]);
   });
@@ -417,5 +445,60 @@ describe('CreateOrderForm document import', () => {
     expect(wrapper.find('.document-import__status--error').text()).toBe(
       'Upload a PDF, PNG, JPG, or WebP file.',
     );
+  });
+
+  it('attaches a manually selected reference document when creating an order', async () => {
+    const { wrapper, store } = await mountForm();
+    const createSpy = vi.spyOn(store, 'createOrder').mockResolvedValueOnce({
+      ok: true,
+      order: serverOrder('PO-0001', 'Hydraulic Valve Assembly', 12, 'pcs', '2030-01-15'),
+    });
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'reference.png', {
+      type: 'image/png',
+    });
+
+    const attachmentInput = wrapper.find<HTMLInputElement>('#order-attachment');
+    Object.defineProperty(attachmentInput.element, 'files', {
+      value: [file],
+      configurable: true,
+    });
+    await attachmentInput.trigger('change');
+    await flushPromises();
+
+    expect(wrapper.find('.reference-doc__file-name').text()).toBe('reference.png');
+    expect(wrapper.find('.reference-doc__file-meta').text()).toContain('Image');
+
+    await wrapper.find('#order-product-name').setValue('Hydraulic Valve Assembly');
+    await wrapper.find('#order-quantity').setValue('12');
+    await wrapper.find('#order-due-date').setValue('2030-01-15');
+    await wrapper.find('.create-form').trigger('submit');
+    await flushPromises();
+
+    expect(createSpy).toHaveBeenCalledWith(
+      {
+        productName: 'Hydraulic Valve Assembly',
+        quantity: 12,
+        unit: 'pcs',
+        dueDate: '2030-01-15',
+      },
+      file,
+    );
+  });
+
+  it('rejects unsupported reference documents without attaching them', async () => {
+    const { wrapper } = await mountForm();
+    const attachmentInput = wrapper.find<HTMLInputElement>('#order-attachment');
+    Object.defineProperty(attachmentInput.element, 'files', {
+      value: [new File(['hello'], 'notes.txt', { type: 'text/plain' })],
+      configurable: true,
+    });
+
+    await attachmentInput.trigger('change');
+    await flushPromises();
+
+    expect(wrapper.find('.reference-doc .field__error').text()).toBe(
+      'Upload a PDF, PNG, JPG, or WebP file.',
+    );
+    expect(wrapper.find('.reference-doc__file').exists()).toBe(false);
   });
 });

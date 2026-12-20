@@ -8,15 +8,11 @@ import {
   type ExtractedOrderFields,
   type OrderUnit,
 } from './order.schema.js';
+import type { AcceptedDocumentMimeType } from './documentTypes.js';
 
-export const ACCEPTED_DOCUMENT_MIME_TYPES = [
-  'application/pdf',
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-] as const;
+export { ACCEPTED_DOCUMENT_MIME_TYPES } from './documentTypes.js';
+export type { AcceptedDocumentMimeType } from './documentTypes.js';
 
-export type AcceptedDocumentMimeType = (typeof ACCEPTED_DOCUMENT_MIME_TYPES)[number];
 export type GeminiFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface DocumentExtractionService {

@@ -20,6 +20,7 @@ function droppedOrder(index: number): Order {
     completedBy: null,
     droppedBy: 'manager',
     droppedAt: `2026-12-${day}T09:00:00.000Z`,
+    attachment: null,
   };
 }
 
