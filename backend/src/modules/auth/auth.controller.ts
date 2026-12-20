@@ -6,12 +6,12 @@ import type { AuthService } from './auth.service.js';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 
-const loginSchema = z.object({
+export const loginSchema = z.object({
   username: z.string().trim().min(1),
   password: z.string().min(1),
 });
 
-const registerSchema = z.object({
+export const registerSchema = z.object({
   username: z
     .string({ message: 'Username is required.' })
     .trim()
@@ -33,7 +33,7 @@ const registerSchema = z.object({
     .max(72, { message: 'Password must be 72 characters or fewer.' }),
 });
 
-function mapLoginIssues(error: z.ZodError): ErrorDetail[] {
+export function mapLoginIssues(error: z.ZodError): ErrorDetail[] {
   const details: ErrorDetail[] = [];
   for (const issue of error.issues) {
     const field = issue.path[0] === 'username' ? 'username' : 'password';
@@ -46,7 +46,7 @@ function mapLoginIssues(error: z.ZodError): ErrorDetail[] {
   return details;
 }
 
-function mapRegisterIssues(error: z.ZodError): ErrorDetail[] {
+export function mapRegisterIssues(error: z.ZodError): ErrorDetail[] {
   const details: ErrorDetail[] = [];
   for (const issue of error.issues) {
     const rawField = issue.path[0];

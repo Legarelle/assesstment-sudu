@@ -74,8 +74,7 @@ describe('LoginView', () => {
     expect(wrapper.find('#login-username').attributes('type')).toBe('text');
     expect(wrapper.find('#login-password').attributes('type')).toBe('password');
     expect(wrapper.find('.login-panel--signin .login-submit').text()).toContain('Sign In');
-    expect(wrapper.find('.login-demo-hint').text()).toContain('manager');
-    expect(wrapper.find('.login-demo-hint').text()).toContain('manager123');
+    expect(wrapper.find('.login-demo-hint').exists()).toBe(false);
     expect(
       wrapper
         .findAll('.login-panel--signin .login-mobile-actions .login-switch')

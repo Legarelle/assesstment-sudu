@@ -70,13 +70,13 @@ export interface SeedResult {
   skipped: boolean;
 }
 
-export function seedDemoData(
+export async function seedDemoData(
   db: Database.Database,
   options: { now?: Date; reset?: boolean } = {},
-): SeedResult {
+): Promise<SeedResult> {
   const repository = createOrderRepository(db);
-  if (options.reset) repository.resetAll();
-  if (repository.count() > 0) return { inserted: 0, skipped: true };
+  if (options.reset) await repository.resetAll();
+  if ((await repository.count()) > 0) return { inserted: 0, skipped: true };
 
   const baseNow = options.now ?? new Date();
   const today = toUtcCalendarDate(baseNow);
@@ -85,7 +85,7 @@ export function seedDemoData(
     const createdTime = new Date(baseNow.getTime() - demo.createdDaysAgo * MILLISECONDS_PER_DAY);
     let clockTime = createdTime;
     const service = createOrderService({ repository, clock: () => clockTime });
-    const order = service.createOrder(
+    const order = await service.createOrder(
       {
         productName: demo.productName,
         quantity: demo.quantity,
@@ -97,11 +97,11 @@ export function seedDemoData(
 
     if (demo.progress === 'In Progress' || demo.progress === 'Completed') {
       clockTime = new Date(createdTime.getTime() + MILLISECONDS_PER_DAY);
-      service.updateOrderStatus(order.id, { status: 'In Progress' }, 'system');
+      await service.updateOrderStatus(order.id, { status: 'In Progress' }, 'system');
     }
     if (demo.progress === 'Completed') {
       clockTime = new Date(createdTime.getTime() + 2 * MILLISECONDS_PER_DAY);
-      service.updateOrderStatus(order.id, { status: 'Completed' }, 'system');
+      await service.updateOrderStatus(order.id, { status: 'Completed' }, 'system');
     }
   }
 
@@ -129,7 +129,7 @@ if (isMainModule()) {
   const db = openDatabase(config.databasePath);
   try {
     runMigrations(db);
-    const result = seedDemoData(db, { reset });
+    const result = await seedDemoData(db, { reset });
     if (result.skipped) {
       logger.info('seed.skipped', {
         reason: 'Database already contains orders. Re-run with --reset to replace them.',

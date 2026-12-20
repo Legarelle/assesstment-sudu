@@ -21,23 +21,23 @@ function orderIdFrom(req: { params: Record<string, string | string[] | undefined
 
 export function createOrderController(service: OrderService): OrderController {
   return {
-    list: (_req, res) => {
-      const orders = service.listOrders();
+    list: async (_req, res) => {
+      const orders = await service.listOrders();
       res.status(200).json({ data: orders, meta: { total: orders.length } });
     },
 
-    listHistory: (_req, res) => {
-      const orders = service.listHistory();
+    listHistory: async (_req, res) => {
+      const orders = await service.listHistory();
       res.status(200).json({ data: orders, meta: { total: orders.length } });
     },
 
-    create: (req, res) => {
-      const order = service.createOrder(req.body as unknown, actorFrom(res));
+    create: async (req, res) => {
+      const order = await service.createOrder(req.body as unknown, actorFrom(res));
       res.status(201).location(`/api/orders/${order.id}`).json({ data: order });
     },
 
-    updateStatus: (req, res) => {
-      const order = service.updateOrderStatus(
+    updateStatus: async (req, res) => {
+      const order = await service.updateOrderStatus(
         orderIdFrom(req),
         req.body as unknown,
         actorFrom(res),
@@ -45,8 +45,8 @@ export function createOrderController(service: OrderService): OrderController {
       res.status(200).json({ data: order });
     },
 
-    drop: (req, res) => {
-      const order = service.dropOrder(orderIdFrom(req), actorFrom(res));
+    drop: async (req, res) => {
+      const order = await service.dropOrder(orderIdFrom(req), actorFrom(res));
       res.status(200).json({ data: order });
     },
   };

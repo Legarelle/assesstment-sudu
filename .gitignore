@@ -5,6 +5,7 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+.wrangler/
 
 # Local data / SQLite files
 data/

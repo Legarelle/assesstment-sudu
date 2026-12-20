@@ -366,10 +366,6 @@ function handleOAuth(provider: OAuthProvider): void {
             {{ isLoggingIn ? 'Signing in…' : 'Sign In' }}
           </button>
 
-          <p class="login-demo-hint">
-            Demo account: <code>manager</code> / <code>manager123</code> — demo only.
-          </p>
-
           <p class="login-social-divider"><span>or continue with</span></p>
 
           <div class="login-social">

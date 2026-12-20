@@ -94,9 +94,10 @@ export function createAuthService(dependencies: {
     };
   }
 
-  function usernameIsTaken(username: string): boolean {
+  async function usernameIsTaken(username: string): Promise<boolean> {
     return (
-      username.toLowerCase() === reservedUsername || users.findByUsername(username) !== undefined
+      username.toLowerCase() === reservedUsername ||
+      (await users.findByUsername(username)) !== undefined
     );
   }
 
@@ -111,7 +112,9 @@ export function createAuthService(dependencies: {
       }
 
       const user =
-        users.findByUsername(normalized) ?? users.findByEmail(normalized.toLowerCase()) ?? null;
+        (await users.findByUsername(normalized)) ??
+        (await users.findByEmail(normalized.toLowerCase())) ??
+        null;
       if (user?.passwordHash && (await bcrypt.compare(password, user.passwordHash))) {
         return loginResult(user.username);
       }
@@ -122,11 +125,11 @@ export function createAuthService(dependencies: {
     async register(input) {
       const username = input.username.trim();
       const email = input.email.trim().toLowerCase();
-      if (usernameIsTaken(username)) throw new UsernameTakenError();
-      if (users.findByEmail(email)) throw new EmailTakenError();
+      if (await usernameIsTaken(username)) throw new UsernameTakenError();
+      if (await users.findByEmail(email)) throw new EmailTakenError();
 
       const passwordHash = await bcrypt.hash(input.password, config.passwordSaltRounds);
-      const created = users.create({
+      const created = await users.create({
         username,
         email,
         passwordHash,
@@ -135,7 +138,7 @@ export function createAuthService(dependencies: {
         createdAt: clock().toISOString(),
       });
       if (!created) {
-        if (usernameIsTaken(username)) throw new UsernameTakenError();
+        if (await usernameIsTaken(username)) throw new UsernameTakenError();
         throw new EmailTakenError();
       }
 
@@ -143,14 +146,14 @@ export function createAuthService(dependencies: {
     },
 
     async loginWithProvider(input) {
-      const existingByProvider = users.findByProvider(input.provider, input.providerSubject);
+      const existingByProvider = await users.findByProvider(input.provider, input.providerSubject);
       if (existingByProvider) return accountResult(existingByProvider);
 
       const email = input.email ? input.email.trim().toLowerCase() : null;
       if (email) {
-        const existingByEmail = users.findByEmail(email);
+        const existingByEmail = await users.findByEmail(email);
         if (existingByEmail) {
-          users.linkProvider(existingByEmail.id, input.provider, input.providerSubject);
+          await users.linkProvider(existingByEmail.id, input.provider, input.providerSubject);
           return accountResult(existingByEmail);
         }
       }
@@ -159,11 +162,11 @@ export function createAuthService(dependencies: {
       let candidate = base;
       let suffix = 2;
       for (let attempt = 0; attempt < 5; attempt += 1) {
-        while (usernameIsTaken(candidate)) {
+        while (await usernameIsTaken(candidate)) {
           candidate = withSuffix(base, suffix);
           suffix += 1;
         }
-        const created = users.create({
+        const created = await users.create({
           username: candidate,
           email,
           passwordHash: null,
@@ -173,8 +176,8 @@ export function createAuthService(dependencies: {
         });
         if (created) return accountResult(created);
         const raced =
-          users.findByProvider(input.provider, input.providerSubject) ??
-          (email ? users.findByEmail(email) : undefined);
+          (await users.findByProvider(input.provider, input.providerSubject)) ??
+          (email ? await users.findByEmail(email) : undefined);
         if (raced) return accountResult(raced);
         candidate = withSuffix(base, suffix);
         suffix += 1;

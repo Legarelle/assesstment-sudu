@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sudu-production-order-dashboard",
+  "main": "./backend/src/cloudflare/worker.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sudu-orders",
+      "database_id": "1982ecc1-b77e-42f6-b0c8-f9c915a8f5ef",
+      "migrations_dir": "./backend/migrations",
+    },
+  ],
+  "ratelimits": [
+    {
+      "name": "API_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 300, "period": 60 },
+    },
+    {
+      "name": "LOGIN_RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 10, "period": 60 },
+    },
+    {
+      "name": "REGISTER_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": { "limit": 5, "period": 60 },
+    },
+    {
+      "name": "EXTRACT_RATE_LIMITER",
+      "namespace_id": "1004",
+      "simple": { "limit": 20, "period": 60 },
+    },
+  ],
+}

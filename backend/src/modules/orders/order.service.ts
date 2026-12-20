@@ -17,11 +17,11 @@ import {
 import type { OrderRepository } from './order.repository.js';
 
 export interface OrderService {
-  listOrders(): Order[];
-  listHistory(): Order[];
-  createOrder(input: unknown, actor: string): Order;
-  updateOrderStatus(id: string, input: unknown, actor: string): Order;
-  dropOrder(id: string, actor: string): Order;
+  listOrders(): Promise<Order[]>;
+  listHistory(): Promise<Order[]>;
+  createOrder(input: unknown, actor: string): Promise<Order>;
+  updateOrderStatus(id: string, input: unknown, actor: string): Promise<Order>;
+  dropOrder(id: string, actor: string): Promise<Order>;
 }
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
@@ -50,15 +50,15 @@ export function createOrderService(dependencies: {
   const { repository, clock } = dependencies;
 
   return {
-    listOrders() {
-      return repository.listAll();
+    async listOrders() {
+      return await repository.listAll();
     },
 
-    listHistory() {
-      return repository.listHistory();
+    async listHistory() {
+      return await repository.listHistory();
     },
 
-    createOrder(input, actor) {
+    async createOrder(input, actor) {
       const parsed = createOrderSchema.safeParse(input);
       const details = parsed.success ? [] : toValidationDetails(parsed.error);
 
@@ -79,7 +79,7 @@ export function createOrderService(dependencies: {
 
       const data: CreateOrderInput = parsed.data;
       const timestamp = clock().toISOString();
-      return repository.create({
+      return await repository.create({
         productName: data.productName,
         quantity: data.quantity,
         unit: data.unit,
@@ -90,12 +90,12 @@ export function createOrderService(dependencies: {
       });
     },
 
-    updateOrderStatus(id, input, actor) {
+    async updateOrderStatus(id, input, actor) {
       const parsed = updateOrderStatusSchema.safeParse(input);
       if (!parsed.success) throw new ValidationError(toValidationDetails(parsed.error));
       const requestedStatus = parsed.data.status;
 
-      const existing = repository.findById(id);
+      const existing = await repository.findById(id);
       if (!existing) throw new NotFoundError(`Order ${id} was not found.`);
       if (existing.droppedAt) throw new OrderDroppedError(id);
 
@@ -106,7 +106,7 @@ export function createOrderService(dependencies: {
         );
       }
 
-      const updated = repository.updateStatusIfCurrent(
+      const updated = await repository.updateStatusIfCurrent(
         id,
         existing.status,
         requestedStatus,
@@ -116,7 +116,7 @@ export function createOrderService(dependencies: {
 
       if (!updated) {
         // Another request changed the order between our read and the conditional update.
-        const latest = repository.findById(id);
+        const latest = await repository.findById(id);
         if (!latest) throw new NotFoundError(`Order ${id} was not found.`);
         if (latest.droppedAt) throw new OrderDroppedError(id);
         throw new InvalidTransitionError(
@@ -127,14 +127,18 @@ export function createOrderService(dependencies: {
       return updated;
     },
 
-    dropOrder(id, actor) {
-      const existing = repository.findById(id);
+    async dropOrder(id, actor) {
+      const existing = await repository.findById(id);
       if (!existing) throw new NotFoundError(`Order ${id} was not found.`);
       if (existing.droppedAt) throw new AlreadyDroppedError(id);
 
-      const dropped = repository.dropIfActive(id, normalizeActor(actor), clock().toISOString());
+      const dropped = await repository.dropIfActive(
+        id,
+        normalizeActor(actor),
+        clock().toISOString(),
+      );
       if (!dropped) {
-        const latest = repository.findById(id);
+        const latest = await repository.findById(id);
         if (!latest) throw new NotFoundError(`Order ${id} was not found.`);
         throw new AlreadyDroppedError(id);
       }

@@ -22,6 +22,11 @@
     "seed": "npm run seed --workspace backend --",
     "seed:reset": "npm run seed --workspace backend -- --reset",
     "migrate": "npm run migrate --workspace backend",
+    "cf:build": "npm run build --workspace @sudu/frontend",
+    "cf:dev": "npm run cf:build && wrangler dev",
+    "cf:deploy": "wrangler deploy",
+    "cf:migrate:local": "wrangler d1 migrations apply sudu-orders --local",
+    "cf:migrate:remote": "wrangler d1 migrations apply sudu-orders --remote",
     "test": "npm run test --workspaces --if-present",
     "test:backend": "npm run test --workspace backend",
     "test:frontend": "npm run test --workspace frontend",
@@ -41,6 +46,7 @@
     "prettier": "^3.10.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vue-eslint-parser": "^10.5.1"
+    "vue-eslint-parser": "^10.5.1",
+    "wrangler": "^4.175.0"
   }
 }

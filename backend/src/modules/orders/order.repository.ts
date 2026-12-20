@@ -27,21 +27,23 @@ export interface CreateOrderRecord {
   createdBy: string;
 }
 
+export type Awaitable<T> = T | Promise<T>;
+
 export interface OrderRepository {
-  listAll(): Order[];
-  listHistory(): Order[];
-  findById(id: string): Order | undefined;
-  create(record: CreateOrderRecord): Order;
+  listAll(): Awaitable<Order[]>;
+  listHistory(): Awaitable<Order[]>;
+  findById(id: string): Awaitable<Order | undefined>;
+  create(record: CreateOrderRecord): Awaitable<Order>;
   updateStatusIfCurrent(
     id: string,
     expectedStatus: OrderStatus,
     nextStatus: OrderStatus,
     updatedAt: string,
     actor: string,
-  ): Order | undefined;
-  dropIfActive(id: string, droppedBy: string, droppedAt: string): Order | undefined;
-  count(): number;
-  resetAll(): void;
+  ): Awaitable<Order | undefined>;
+  dropIfActive(id: string, droppedBy: string, droppedAt: string): Awaitable<Order | undefined>;
+  count(): Awaitable<number>;
+  resetAll(): Awaitable<void>;
 }
 
 const ORDER_COLUMNS =

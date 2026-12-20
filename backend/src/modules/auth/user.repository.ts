@@ -29,13 +29,15 @@ export interface CreateUserRecord {
   createdAt: string;
 }
 
+export type Awaitable<T> = T | Promise<T>;
+
 export interface UserRepository {
-  findByUsername(username: string): StoredUser | undefined;
-  findByEmail(email: string): StoredUser | undefined;
-  findByProvider(provider: string, providerSubject: string): StoredUser | undefined;
+  findByUsername(username: string): Awaitable<StoredUser | undefined>;
+  findByEmail(email: string): Awaitable<StoredUser | undefined>;
+  findByProvider(provider: string, providerSubject: string): Awaitable<StoredUser | undefined>;
   /** Inserts a user, or returns null if a unique constraint (username/email/provider) is hit. */
-  create(record: CreateUserRecord): StoredUser | null;
-  linkProvider(id: number, provider: string, providerSubject: string): void;
+  create(record: CreateUserRecord): Awaitable<StoredUser | null>;
+  linkProvider(id: number, provider: string, providerSubject: string): Awaitable<void>;
 }
 
 const USER_COLUMNS = 'id, username, email, password_hash, provider, provider_subject, created_at';
