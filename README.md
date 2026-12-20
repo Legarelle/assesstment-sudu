@@ -3,7 +3,7 @@
 A full-stack production-order dashboard built for the SuDu AI Full Stack Developer pre-task. It gives manufacturing managers one place to review work in progress, create orders, spot due-date risk, and move orders through completion.
 
 **Assessment by:** Ammar Syahansyah · [amamrcastelo@gmail.com](mailto:ammarcastelo@gmail.com)<br>
-**Deployment:** [Deploy your own instance to Cloudflare Workers](docs/cloudflare-deploy.md)<br>
+**Live demo:** [sudu-production-l.app](https://sudu-production-or)<br>
 **Demo sign-in:** `manager` / `manager123`
 
 > The sign-in is a shared demo account for assessment review only. Do not use these credentials or the example secrets for production.
