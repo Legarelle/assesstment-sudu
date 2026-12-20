@@ -465,6 +465,27 @@ app.post('/api/orders/:id/drop', async (context) => {
   return context.json({ data: order });
 });
 
+function describeError(error: unknown): { name: string; message: string; stack?: string } {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      ...(error.stack ? { stack: error.stack } : {}),
+    };
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = error.message;
+    if (typeof message === 'string') {
+      const name = 'name' in error && typeof error.name === 'string' ? error.name : 'Error';
+      return { name, message };
+    }
+  }
+  return {
+    name: 'NonErrorThrown',
+    message: typeof error === 'string' ? error : 'A non-Error value was thrown.',
+  };
+}
+
 app.onError((error, context) => {
   const requestId = context.get('requestId') ?? 'unknown';
   const appError =
@@ -479,7 +500,7 @@ app.onError((error, context) => {
     code: appError.code,
   };
   if (appError.status >= 500) {
-    console.error(JSON.stringify({ event: 'request.failed', ...log, error }));
+    console.error(JSON.stringify({ event: 'request.failed', ...log, error: describeError(error) }));
   } else {
     console.warn(JSON.stringify({ event: 'request.rejected', ...log }));
   }
