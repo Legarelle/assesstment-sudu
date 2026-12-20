@@ -22,7 +22,7 @@ interface DemoOrder {
 /** Demo-only data. Due dates are relative to the seed time. */
 export const DEMO_ORDERS: readonly DemoOrder[] = [
   {
-    productName: 'Stainless Steel Bracket — 40 mm',
+    productName: 'Standard Components',
     quantity: 250,
     unit: 'pcs',
     dueOffsetDays: -2,
@@ -30,7 +30,7 @@ export const DEMO_ORDERS: readonly DemoOrder[] = [
     progress: 'Pending',
   },
   {
-    productName: 'Hydraulic Valve Assembly',
+    productName: 'Assembly Kits',
     quantity: 80,
     unit: 'boxes',
     dueOffsetDays: 0,
@@ -38,7 +38,7 @@ export const DEMO_ORDERS: readonly DemoOrder[] = [
     progress: 'In Progress',
   },
   {
-    productName: 'Aluminium Control Enclosure',
+    productName: 'Packaging Supplies',
     quantity: 120,
     unit: 'pcs',
     dueOffsetDays: 2,
@@ -46,43 +46,19 @@ export const DEMO_ORDERS: readonly DemoOrder[] = [
     progress: 'Pending',
   },
   {
-    productName: 'Conveyor Belt Roller — Heavy Duty',
-    quantity: 500,
+    productName: 'Control Units',
+    quantity: 50,
     unit: 'pcs',
     dueOffsetDays: 5,
     createdDaysAgo: 5,
     progress: 'In Progress',
   },
   {
-    productName: 'Copper Busbar Set',
-    quantity: 1000,
+    productName: 'Replacement Parts',
+    quantity: 100,
     unit: 'sets',
-    dueOffsetDays: 9,
-    createdDaysAgo: 2,
-    progress: 'Pending',
-  },
-  {
-    productName: 'Gearbox Housing — Cast Iron',
-    quantity: 45,
-    unit: 'pcs',
-    dueOffsetDays: 14,
+    dueOffsetDays: -4,
     createdDaysAgo: 10,
-    progress: 'Completed',
-  },
-  {
-    productName: 'Safety Guard Panel',
-    quantity: 160,
-    unit: 'sheets',
-    dueOffsetDays: 21,
-    createdDaysAgo: 1,
-    progress: 'Pending',
-  },
-  {
-    productName: 'Control Cabinet Wire Harness',
-    quantity: 60,
-    unit: 'boxes',
-    dueOffsetDays: 35,
-    createdDaysAgo: 18,
     progress: 'Completed',
   },
 ];

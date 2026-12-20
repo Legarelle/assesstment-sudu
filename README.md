@@ -99,7 +99,7 @@ npm install
 # 2. Create local environment variables (demo auth is enabled in the example)
 cp .env.example .env            # Windows PowerShell: Copy-Item .env.example .env
 
-# 3. Optional: seed 8 clearly-labeled demo orders into data/orders.db
+# 3. Optional: seed 5 generic demo orders into data/orders.db
 npm run seed                    # idempotent; refuses to duplicate existing orders
 npm run seed:reset              # replace all orders with a fresh demo set
 
@@ -537,7 +537,7 @@ CREATE TABLE IF NOT EXISTS users (
 - **Parameterized SQL only.** All order SQL lives in `src/modules/orders/order.repository.ts` and all user SQL lives in `src/modules/auth/user.repository.ts`; there is no string-concatenated SQL.
 - **Users and orders are not yet linked.** Orders stay global to the dashboard; registered accounts, OAuth users, and the demo manager all see the same order table because everyone shares the single manager role. Registered users are stored in the same SQLite file (`data/orders.db`) and survive restarts; the idempotent migration adds the `users` table to existing databases on startup.
 - **ID generation:** inside one `db.transaction`, the repository runs `UPDATE sequences SET value = value + 1 WHERE name = 'orders' RETURNING value` and formats the result as `PO-0001`, `PO-0002`, … (padding grows naturally past `PO-9999`). The increment and insert commit together. `better-sqlite3` transactions are synchronous and serialized within the process; SQLite write transactions serialize across processes, so two concurrent inserts receive distinct IDs. The `TEXT PRIMARY KEY` constraint is the final backstop.
-- **Seed data:** `npm run seed` inserts **8 clearly-labeled demo orders** covering all three statuses and a mix of due dates (overdue, today, 2–21 days out, and far future), created through the real service with a controlled clock so timestamps look realistic. Seeding is manual and idempotent (it skips when orders already exist); `npm run seed:reset` replaces all orders. With `NODE_ENV=production` it refuses to run unless `ALLOW_PRODUCTION_SEED=true`. The seed does not run automatically at startup.
+- **Seed data:** `npm run seed` inserts **5 generic demo orders** covering all three statuses and a mix of due dates (overdue, today, and upcoming), created through the real service with a controlled clock so timestamps look realistic. Seeding is manual and idempotent (it skips when orders already exist); `npm run seed:reset` replaces all orders. With `NODE_ENV=production` it refuses to run unless `ALLOW_PRODUCTION_SEED=true`. The seed does not run automatically at startup.
 - **Test databases:** integration tests use `:memory:` SQLite or a temporary directory, never the development database.
 - **Hosting caveat:** SQLite on ephemeral hosting (many free tiers) can lose data between deploys or restarts. For deployment, use a managed PostgreSQL database and keep the repository layer so the swap is contained.
 
