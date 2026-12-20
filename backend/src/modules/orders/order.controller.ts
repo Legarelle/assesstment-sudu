@@ -6,6 +6,7 @@ export interface OrderController {
   listHistory: RequestHandler;
   create: RequestHandler;
   updateStatus: RequestHandler;
+  addProgress: RequestHandler;
   drop: RequestHandler;
 }
 
@@ -38,6 +39,15 @@ export function createOrderController(service: OrderService): OrderController {
 
     updateStatus: async (req, res) => {
       const order = await service.updateOrderStatus(
+        orderIdFrom(req),
+        req.body as unknown,
+        actorFrom(res),
+      );
+      res.status(200).json({ data: order });
+    },
+
+    addProgress: async (req, res) => {
+      const order = await service.addOrderProgress(
         orderIdFrom(req),
         req.body as unknown,
         actorFrom(res),

@@ -12,6 +12,9 @@ const MOCK_ORDERS: Order[] = [
     id: 'PO-0001',
     productName: 'Widget A',
     quantity: 120,
+    completedQuantity: 0,
+    remainingQuantity: 120,
+    progressUpdates: [],
     unit: 'pcs',
     status: 'Pending',
     dueDate: '2026-05-20',
@@ -28,6 +31,9 @@ const MOCK_ORDERS: Order[] = [
     id: 'PO-0002',
     productName: 'Widget B',
     quantity: 40,
+    completedQuantity: 8,
+    remainingQuantity: 32,
+    progressUpdates: [],
     unit: 'boxes',
     status: 'In Progress',
     dueDate: '2026-05-03',
@@ -44,6 +50,9 @@ const MOCK_ORDERS: Order[] = [
     id: 'PO-0003',
     productName: 'Widget C',
     quantity: 15,
+    completedQuantity: 15,
+    remainingQuantity: 0,
+    progressUpdates: [],
     unit: 'kg',
     status: 'Completed',
     dueDate: '2026-04-29',
@@ -210,11 +219,12 @@ describe('OrdersTable', () => {
     const completedRow = rows.find((row) => row.text().includes('PO-0003'));
     expect(pendingRow?.find('.cell-product').text()).toBe('Widget A');
     expect(pendingRow?.find('.cell-qty').text()).toBe('120 pcs');
-    expect(inProgressRow?.find('.cell-qty').text()).toBe('40 boxes');
+    expect(inProgressRow?.find('.cell-qty').text()).toContain('40 boxes');
+    expect(inProgressRow?.find('.cell-qty__progress').text()).toBe('8 done · 32 left');
     expect(completedRow?.find('.cell-qty').text()).toBe('15 kg');
   });
 
-  it('offers the status action only for Pending and In Progress orders', () => {
+  it('offers progress logging while work remains and start only for pending orders', () => {
     const { wrapper } = mountTable();
     const rows = wrapper.findAll('tbody tr.order-row');
     const pendingRow = rows.find((row) => row.text().includes('PO-0001'));
@@ -226,12 +236,13 @@ describe('OrdersTable', () => {
     expect(startButton?.text()).toContain('Start');
     expect(startButton?.attributes('aria-label')).toBe('Start order PO-0001 (move to In Progress)');
 
-    const completeButton = inProgressRow?.find('.row-actions button');
-    expect(completeButton?.exists()).toBe(true);
-    expect(completeButton?.text()).toContain('Complete');
-    expect(completeButton?.attributes('aria-label')).toBe(
-      'Complete order PO-0002 (move to Completed)',
+    const progressButton = inProgressRow?.find('.row-actions__primary');
+    expect(progressButton?.exists()).toBe(true);
+    expect(progressButton?.text()).toContain('Log progress');
+    expect(progressButton?.attributes('aria-label')).toBe(
+      'Log progress for order PO-0002; 32 boxes left',
     );
+    expect(inProgressRow?.text()).not.toContain('Complete');
 
     expect(completedRow?.findAll('.row-actions button')).toHaveLength(1);
     expect(completedRow?.find('.row-actions button').text()).toContain('Drop to history');
@@ -249,10 +260,26 @@ describe('OrdersTable', () => {
     await pendingRow?.find('.row-actions button').trigger('click');
     await inProgressRow?.find('.row-actions button').trigger('click');
 
-    expect(wrapper.emitted('advance')).toEqual([
-      [{ id: 'PO-0001', nextStatus: 'In Progress' }],
-      [{ id: 'PO-0002', nextStatus: 'Completed' }],
-    ]);
+    expect(wrapper.emitted('advance')).toEqual([[{ id: 'PO-0001', nextStatus: 'In Progress' }]]);
+    expect(wrapper.emitted('progress')).toEqual([[MOCK_ORDERS[1]]]);
+  });
+
+  it('offers completion only after all quantity is recorded', async () => {
+    const order = { ...MOCK_ORDERS[1]!, completedQuantity: 40, remainingQuantity: 0 };
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const wrapper = mount(OrdersTable, {
+      props: { orders: [order], pendingIds: [], today: TODAY },
+      global: { plugins: [pinia] },
+    });
+    const buttons = wrapper.findAll('.row-actions button');
+    const completeButton = buttons.find((button) => button.text().includes('Complete'));
+
+    expect(completeButton?.attributes('aria-label')).toBe(
+      'Complete order PO-0002 (move to Completed)',
+    );
+    await completeButton?.trigger('click');
+    expect(wrapper.emitted('advance')).toEqual([[{ id: 'PO-0002', nextStatus: 'Completed' }]]);
   });
 
   it('shows only the latest activity in each compact table row', () => {

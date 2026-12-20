@@ -21,6 +21,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   advance: [payload: { id: string; nextStatus: OrderStatus }];
+  progress: [order: Order];
   drop: [order: Order];
   openDocument: [order: Order];
 }>();
@@ -67,6 +68,11 @@ function onAdvance(order: Order): void {
   const action = getNextAction(order.status);
   if (!action || isPending(order.id)) return;
   emit('advance', { id: order.id, nextStatus: action.nextStatus });
+}
+
+function onProgress(order: Order): void {
+  if (isPending(order.id)) return;
+  emit('progress', order);
 }
 
 function onDrop(order: Order): void {
@@ -146,7 +152,13 @@ function onDrop(order: Order): void {
           <dl class="order-card__meta">
             <div class="order-card__meta-item">
               <dt>Quantity</dt>
-              <dd class="order-card__qty">{{ formatQuantity(order.quantity, order.unit) }}</dd>
+              <dd class="order-card__qty">
+                {{ formatQuantity(order.quantity, order.unit) }}
+                <span v-if="order.status === 'In Progress'" class="order-card__progress-summary">
+                  {{ formatQuantity(order.completedQuantity, order.unit) }} done ·
+                  {{ formatQuantity(order.remainingQuantity, order.unit) }} left
+                </span>
+              </dd>
             </div>
             <div class="order-card__meta-item">
               <dt>Due date</dt>
@@ -173,7 +185,7 @@ function onDrop(order: Order): void {
 
           <div class="order-card__footer">
             <button
-              v-if="getNextAction(order.status)"
+              v-if="order.status === 'Pending'"
               type="button"
               class="btn order-card__action"
               :class="actionClass(order)"
@@ -186,9 +198,47 @@ function onDrop(order: Order): void {
               {{ actionText(order) }}
             </button>
             <button
+              v-if="order.status === 'In Progress' && order.remainingQuantity > 0"
+              type="button"
+              class="btn btn--secondary order-card__action"
+              :disabled="isPending(order.id)"
+              :aria-busy="isPending(order.id) ? 'true' : undefined"
+              :aria-label="`Log progress for order ${order.id}; ${formatQuantity(order.remainingQuantity, order.unit)} left`"
+              :title="`${formatQuantity(order.remainingQuantity, order.unit)} left`"
+              @click="onProgress(order)"
+            >
+              <span v-if="isPending(order.id)" class="spinner" aria-hidden="true"></span>
+              {{ isPending(order.id) ? 'Saving…' : 'Log progress' }}
+            </button>
+            <button
+              v-if="order.status === 'In Progress' && order.remainingQuantity === 0"
+              type="button"
+              class="btn btn--success order-card__action"
+              :disabled="isPending(order.id)"
+              :aria-busy="isPending(order.id) ? 'true' : undefined"
+              :aria-label="actionAriaLabel(order)"
+              @click="onAdvance(order)"
+            >
+              <span v-if="isPending(order.id)" class="spinner" aria-hidden="true"></span>
+              {{ actionText(order) }}
+            </button>
+            <button
+              v-if="order.status === 'In Progress' && order.remainingQuantity === 0"
+              type="button"
+              class="btn btn--ghost order-card__timeline"
+              :disabled="isPending(order.id)"
+              @click="onProgress(order)"
+            >
+              Progress timeline
+            </button>
+            <button
               type="button"
               class="btn order-card__drop"
-              :class="{ 'order-card__drop--solo': !getNextAction(order.status) }"
+              :class="{
+                'order-card__drop--solo':
+                  order.status === 'Completed' ||
+                  (order.status === 'In Progress' && order.remainingQuantity === 0),
+              }"
               :disabled="isPending(order.id)"
               :aria-label="`Drop order ${order.id} to history`"
               @click="onDrop(order)"
@@ -387,25 +437,39 @@ function onDrop(order: Order): void {
 }
 
 .order-card__qty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
   font-family: var(--font-mono);
   font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
 }
 
+.order-card__progress-summary {
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 450;
+}
+
 .order-card__footer {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
 }
 
 .order-card__action {
-  flex: 1;
+  min-width: 0;
   min-height: 48px;
   font-size: var(--text-md);
 }
 
+.order-card__timeline {
+  min-height: 48px;
+}
+
 .order-card__drop {
-  flex: none;
+  min-width: 0;
   min-height: 44px;
   padding: 0.4rem 0.5rem;
   border-color: transparent;
@@ -423,8 +487,7 @@ function onDrop(order: Order): void {
 }
 
 .order-card__drop--solo {
-  flex: 1;
-  min-height: 48px;
+  grid-column: 1 / -1;
   border-color: var(--color-danger-border);
   background: var(--color-surface);
   color: var(--color-danger-text);

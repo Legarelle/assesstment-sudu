@@ -13,6 +13,7 @@ vi.mock('../../api/orders', () => ({
   updateOrderStatus: vi.fn(),
   dropOrder: vi.fn(),
   attachOrderDocument: vi.fn(),
+  addOrderProgress: vi.fn(),
   removeOrderDocument: vi.fn(),
   fetchOrderDocument: vi.fn(),
 }));
@@ -20,12 +21,17 @@ vi.mock('../../api/orders', () => ({
 const TODAY = '2026-05-01';
 
 function makeOrder(overrides: Partial<Order> = {}): Order {
+  const quantity = overrides.quantity ?? 120;
+  const status = overrides.status ?? 'Pending';
   return {
     id: 'PO-0001',
     productName: 'Widget A',
-    quantity: 120,
+    quantity,
+    completedQuantity: status === 'Completed' ? quantity : 0,
+    remainingQuantity: status === 'Completed' ? 0 : quantity,
+    progressUpdates: [],
     unit: 'pcs',
-    status: 'Pending',
+    status,
     dueDate: '2026-05-20',
     createdAt: '2026-05-01T08:00:00.000Z',
     updatedAt: '2026-05-01T08:00:00.000Z',
@@ -57,6 +63,7 @@ describe('orders store', () => {
     vi.mocked(ordersApi.fetchOrders).mockReset();
     vi.mocked(ordersApi.createOrder).mockReset();
     vi.mocked(ordersApi.updateOrderStatus).mockReset();
+    vi.mocked(ordersApi.addOrderProgress).mockReset();
     vi.mocked(ordersApi.attachOrderDocument).mockReset();
     vi.mocked(ordersApi.removeOrderDocument).mockReset();
   });
@@ -217,6 +224,7 @@ describe('orders store', () => {
     const file = new File(['%PDF-1.4'], 'Factory Production Order.pdf', {
       type: 'application/pdf',
     });
+
     const created = makeOrder({
       id: 'PO-0002',
       productName: 'New Widget',
@@ -248,6 +256,35 @@ describe('orders store', () => {
       kind: 'success',
       message: 'Order PO-0002 created with the document attached.',
     });
+  });
+
+  it('addProgress persists the server response in the order list', async () => {
+    const store = useOrdersStore();
+    const existing = makeOrder({ status: 'In Progress', startedBy: 'manager' });
+    const updated = makeOrder({
+      status: 'In Progress',
+      completedQuantity: 24,
+      remainingQuantity: 96,
+      progressUpdates: [
+        {
+          id: 1,
+          quantityCompleted: 24,
+          completedQuantity: 24,
+          remainingQuantity: 96,
+          createdAt: '2026-05-01T10:00:00.000Z',
+          createdBy: 'manager',
+        },
+      ],
+    });
+    store.$patch({ orders: [existing], loadStatus: 'ready' });
+    vi.mocked(ordersApi.addOrderProgress).mockResolvedValue(updated);
+
+    const outcome = await store.addProgress(existing.id, 24);
+
+    expect(ordersApi.addOrderProgress).toHaveBeenCalledWith(existing.id, 24);
+    expect(outcome).toEqual({ ok: true, order: updated });
+    expect(store.orders[0]).toEqual(updated);
+    expect(store.notice?.message).toContain('96 pcs remaining');
   });
 
   it('createOrder still succeeds with a warning when the document upload fails', async () => {

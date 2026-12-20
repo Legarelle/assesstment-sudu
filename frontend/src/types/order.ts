@@ -37,10 +37,22 @@ export interface OrderAttachment {
   updatedAt: string;
 }
 
+export interface OrderProgressUpdate {
+  id: number;
+  quantityCompleted: number;
+  completedQuantity: number;
+  remainingQuantity: number;
+  createdAt: string;
+  createdBy: string;
+}
+
 export interface Order {
   id: string;
   productName: string;
   quantity: number;
+  completedQuantity: number;
+  remainingQuantity: number;
+  progressUpdates: OrderProgressUpdate[];
   unit: OrderUnit;
   status: OrderStatus;
   dueDate: string;

@@ -8,6 +8,7 @@ import {
   ORDERS_TABLE_SQL,
   ORDER_ATTACHMENTS_TABLE_SQL,
   ORDER_ATTACHMENT_CHUNKS_TABLE_SQL,
+  ORDER_PROGRESS_TABLE_SQL,
   ORDER_UNIT_COLUMN_SQL,
   USERS_TABLE_SQL,
 } from './schema.js';
@@ -126,6 +127,7 @@ export function runMigrations(db: Database.Database): void {
   `);
   db.exec(ORDER_ATTACHMENTS_TABLE_SQL);
   db.exec(ORDER_ATTACHMENT_CHUNKS_TABLE_SQL);
+  db.exec(ORDER_PROGRESS_TABLE_SQL);
 }
 
 function isMainModule(): boolean {

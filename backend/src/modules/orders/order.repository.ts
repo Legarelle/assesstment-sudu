@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AcceptedDocumentMimeType } from './documentTypes.js';
-import type { Order, OrderStatus, OrderUnit } from './order.schema.js';
+import type { Order, OrderProgressUpdate, OrderStatus, OrderUnit } from './order.schema.js';
 
 interface OrderRow {
   id: string;
@@ -20,6 +20,14 @@ interface OrderRow {
   attachment_mime_type: AcceptedDocumentMimeType | null;
   attachment_size_bytes: number | null;
   attachment_updated_at: string | null;
+}
+
+interface OrderProgressRow {
+  id: number;
+  order_id: string;
+  quantity_completed: number;
+  created_at: string;
+  created_by: string;
 }
 
 export interface CreateOrderRecord {
@@ -46,6 +54,12 @@ export interface OrderRepository {
     updatedAt: string,
     actor: string,
   ): Awaitable<Order | undefined>;
+  recordProgressIfWithinRemaining(
+    id: string,
+    quantityCompleted: number,
+    createdAt: string,
+    createdBy: string,
+  ): Awaitable<boolean>;
   dropIfActive(id: string, droppedBy: string, droppedAt: string): Awaitable<Order | undefined>;
   count(): Awaitable<number>;
   resetAll(): Awaitable<void>;
@@ -56,7 +70,7 @@ const ORDER_COLUMNS =
 
 const ORDER_SOURCE = 'orders o LEFT JOIN order_attachments a ON a.order_id = o.id';
 
-function toOrder(row: OrderRow): Order {
+function toOrder(row: OrderRow, progressRows: OrderProgressRow[] = []): Order {
   const attachment =
     row.attachment_file_name !== null &&
     row.attachment_mime_type !== null &&
@@ -69,10 +83,27 @@ function toOrder(row: OrderRow): Order {
           updatedAt: row.attachment_updated_at,
         }
       : null;
+  let completedQuantity = 0;
+  const progressUpdates: OrderProgressUpdate[] = progressRows.map((progress) => {
+    completedQuantity += progress.quantity_completed;
+    return {
+      id: progress.id,
+      quantityCompleted: progress.quantity_completed,
+      completedQuantity,
+      remainingQuantity: Math.max(0, row.quantity - completedQuantity),
+      createdAt: progress.created_at,
+      createdBy: progress.created_by,
+    };
+  });
+  if (row.status === 'Completed') completedQuantity = row.quantity;
+  completedQuantity = Math.min(row.quantity, completedQuantity);
   return {
     id: row.id,
     productName: row.product_name,
     quantity: row.quantity,
+    completedQuantity,
+    remainingQuantity: row.quantity - completedQuantity,
+    progressUpdates,
     unit: row.unit,
     status: row.status,
     dueDate: row.due_date,
@@ -97,6 +128,26 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
   const findByIdStatement = db.prepare(
     `SELECT ${ORDER_COLUMNS} FROM ${ORDER_SOURCE} WHERE o.id = ?`,
   );
+  const findProgressStatement = db.prepare(
+    `SELECT id, order_id, quantity_completed, created_at, created_by
+       FROM order_progress
+      WHERE order_id = ?
+      ORDER BY id ASC`,
+  );
+  const listActiveProgressStatement = db.prepare(
+    `SELECT p.id, p.order_id, p.quantity_completed, p.created_at, p.created_by
+       FROM order_progress p
+       JOIN orders o ON o.id = p.order_id
+      WHERE o.dropped_at IS NULL
+      ORDER BY p.id ASC`,
+  );
+  const listHistoryProgressStatement = db.prepare(
+    `SELECT p.id, p.order_id, p.quantity_completed, p.created_at, p.created_by
+       FROM order_progress p
+       JOIN orders o ON o.id = p.order_id
+      WHERE o.dropped_at IS NOT NULL
+      ORDER BY p.id ASC`,
+  );
   const insertStatement = db.prepare(
     `INSERT INTO orders (id, product_name, quantity, unit, status, due_date, created_at, updated_at, created_by)
      VALUES (@id, @productName, @quantity, @unit, 'Pending', @dueDate, @createdAt, @updatedAt, @createdBy)`,
@@ -115,6 +166,21 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
             completed_by = CASE WHEN @nextStatus = 'Completed' THEN @actor ELSE completed_by END
       WHERE id = @id AND status = @expectedStatus AND dropped_at IS NULL`,
   );
+  const recordProgressStatement = db.prepare(
+    `INSERT INTO order_progress (order_id, quantity_completed, created_at, created_by)
+     SELECT @id, @quantityCompleted, @createdAt, @createdBy
+      WHERE EXISTS (
+        SELECT 1
+          FROM orders o
+         WHERE o.id = @id
+           AND o.status = 'In Progress'
+           AND o.dropped_at IS NULL
+           AND @quantityCompleted <= o.quantity - COALESCE(
+             (SELECT SUM(quantity_completed) FROM order_progress WHERE order_id = o.id),
+             0
+           )
+      )`,
+  );
   const dropStatement = db.prepare(
     `UPDATE orders
         SET dropped_at = @droppedAt, dropped_by = @droppedBy, updated_at = @droppedAt
@@ -123,6 +189,7 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
   const countStatement = db.prepare(`SELECT COUNT(*) AS count FROM orders`);
   const deleteChunksStatement = db.prepare(`DELETE FROM order_attachment_chunks`);
   const deleteAttachmentsStatement = db.prepare(`DELETE FROM order_attachments`);
+  const deleteProgressStatement = db.prepare(`DELETE FROM order_progress`);
   const deleteAllStatement = db.prepare(`DELETE FROM orders`);
   const resetSequenceStatement = db.prepare(`UPDATE sequences SET value = 0 WHERE name = 'orders'`);
 
@@ -149,6 +216,7 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
   const resetTransaction = db.transaction(() => {
     deleteChunksStatement.run();
     deleteAttachmentsStatement.run();
+    deleteProgressStatement.run();
     deleteAllStatement.run();
     resetSequenceStatement.run();
   });
@@ -156,15 +224,20 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
   return {
     listAll() {
       const rows = listStatement.all() as OrderRow[];
-      return rows.map(toOrder);
+      const progressRows = listActiveProgressStatement.all() as OrderProgressRow[];
+      const groupedProgress = groupProgress(progressRows);
+      return rows.map((row) => toOrder(row, groupedProgress.get(row.id) ?? []));
     },
     listHistory() {
       const rows = listHistoryStatement.all() as OrderRow[];
-      return rows.map(toOrder);
+      const progressRows = listHistoryProgressStatement.all() as OrderProgressRow[];
+      const groupedProgress = groupProgress(progressRows);
+      return rows.map((row) => toOrder(row, groupedProgress.get(row.id) ?? []));
     },
     findById(id) {
       const row = findByIdStatement.get(id) as OrderRow | undefined;
-      return row ? toOrder(row) : undefined;
+      const progressRows = findProgressStatement.all(id) as OrderProgressRow[];
+      return row ? toOrder(row, progressRows) : undefined;
     },
     create(record) {
       return createTransaction(record);
@@ -179,13 +252,19 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
       });
       if (result.changes !== 1) return undefined;
       const row = findByIdStatement.get(id) as OrderRow | undefined;
-      return row ? toOrder(row) : undefined;
+      const progressRows = findProgressStatement.all(id) as OrderProgressRow[];
+      return row ? toOrder(row, progressRows) : undefined;
+    },
+    recordProgressIfWithinRemaining(id, quantityCompleted, createdAt, createdBy) {
+      const result = recordProgressStatement.run({ id, quantityCompleted, createdAt, createdBy });
+      return result.changes === 1;
     },
     dropIfActive(id, droppedBy, droppedAt) {
       const result = dropStatement.run({ id, droppedBy, droppedAt });
       if (result.changes !== 1) return undefined;
       const row = findByIdStatement.get(id) as OrderRow | undefined;
-      return row ? toOrder(row) : undefined;
+      const progressRows = findProgressStatement.all(id) as OrderProgressRow[];
+      return row ? toOrder(row, progressRows) : undefined;
     },
     count() {
       const row = countStatement.get() as { count: number };
@@ -195,4 +274,14 @@ export function createOrderRepository(db: Database.Database): OrderRepository {
       resetTransaction();
     },
   };
+}
+
+function groupProgress(rows: OrderProgressRow[]): Map<string, OrderProgressRow[]> {
+  const grouped = new Map<string, OrderProgressRow[]>();
+  for (const row of rows) {
+    const updates = grouped.get(row.order_id) ?? [];
+    updates.push(row);
+    grouped.set(row.order_id, updates);
+  }
+  return grouped;
 }

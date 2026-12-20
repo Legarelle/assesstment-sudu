@@ -49,12 +49,24 @@ describe('PATCH /api/orders/:id', () => {
       .send({ status: 'In Progress' });
     expect(inProgress.status).toBe(200);
 
+    const prematureCompletion = await request(ctx.app)
+      .patch(`/api/orders/${id}`)
+      .send({ status: 'Completed' });
+    expect(prematureCompletion.status).toBe(409);
+    expect(prematureCompletion.body.error.message).toContain('10');
+    expect(prematureCompletion.body.error.message).toContain('remaining');
+
+    await request(ctx.app).post(`/api/orders/${id}/progress`).send({ quantityCompleted: 10 });
     ctx.advanceMs(60 * 1000);
     const completed = await request(ctx.app)
       .patch(`/api/orders/${id}`)
       .send({ status: 'Completed' });
     expect(completed.status).toBe(200);
-    expect(completed.body.data.status).toBe('Completed');
+    expect(completed.body.data).toMatchObject({
+      status: 'Completed',
+      completedQuantity: 10,
+      remainingQuantity: 0,
+    });
 
     for (const status of ['Pending', 'In Progress', 'Completed']) {
       const response = await request(ctx.app).patch(`/api/orders/${id}`).send({ status });

@@ -35,6 +35,7 @@ export function createOrderRouter(dependencies: {
   router.get('/:id/attachment', dependencies.attachments.download);
   router.delete('/:id/attachment', dependencies.attachments.remove);
   router.post('/', dependencies.controller.create);
+  router.post('/:id/progress', dependencies.controller.addProgress);
   router.patch('/:id', dependencies.controller.updateStatus);
   router.post('/:id/drop', dependencies.controller.drop);
   return router;

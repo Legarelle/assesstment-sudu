@@ -46,6 +46,7 @@ describe('GET /api/orders', () => {
       expect(Object.keys(order).sort()).toEqual([
         'attachment',
         'completedBy',
+        'completedQuantity',
         'createdAt',
         'createdBy',
         'droppedAt',
@@ -53,7 +54,9 @@ describe('GET /api/orders', () => {
         'dueDate',
         'id',
         'productName',
+        'progressUpdates',
         'quantity',
+        'remainingQuantity',
         'startedBy',
         'status',
         'unit',

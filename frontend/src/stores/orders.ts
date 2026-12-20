@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ApiError } from '../api/client';
 import {
   attachOrderDocument as attachOrderDocumentApi,
+  addOrderProgress as addOrderProgressApi,
   createOrder as createOrderApi,
   dropOrder as dropOrderApi,
   fetchOrderHistory as fetchOrderHistoryApi,
@@ -43,6 +44,8 @@ export type DropOrderOutcome =
   { ok: true; order: Order } | { ok: false; message: string; unauthorized: boolean };
 
 export type AttachmentOutcome =
+  { ok: true; order: Order } | { ok: false; message: string; unauthorized: boolean };
+export type ProgressOutcome =
   { ok: true; order: Order } | { ok: false; message: string; unauthorized: boolean };
 
 function userMessage(error: unknown, fallback: string): string {
@@ -341,6 +344,35 @@ export const useOrdersStore = defineStore('orders', {
         return {
           ok: false,
           message: userMessage(error, 'Unable to remove the document. Please try again.'),
+          unauthorized: false,
+        };
+      } finally {
+        this.pendingIds = this.pendingIds.filter((pendingId) => pendingId !== id);
+      }
+    },
+
+    async addProgress(id: string, quantityCompleted: number): Promise<ProgressOutcome> {
+      if (this.pendingIds.includes(id)) {
+        return { ok: false, message: 'This order is already being updated.', unauthorized: false };
+      }
+      this.pendingIds = [...this.pendingIds, id];
+      try {
+        const updated = await addOrderProgressApi(id, quantityCompleted);
+        this.orders = replaceOrder(this.orders, updated);
+        this.history = replaceOrder(this.history, updated);
+        this.setNotice(
+          'success',
+          `Logged ${quantityCompleted} ${updated.unit} for order ${updated.id}. ${updated.remainingQuantity} ${updated.unit} remaining.`,
+        );
+        return { ok: true, order: updated };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          useAuthStore().sessionExpired();
+          return { ok: false, message: error.message, unauthorized: true };
+        }
+        return {
+          ok: false,
+          message: userMessage(error, 'Unable to record progress. Please try again.'),
           unauthorized: false,
         };
       } finally {

@@ -12,6 +12,7 @@ import OrderCardList from './components/OrderCardList.vue';
 import OrderDocumentDialog from './components/OrderDocumentDialog.vue';
 import OrderFilterPanel from './components/OrderFilterPanel.vue';
 import OrderHistory from './components/OrderHistory.vue';
+import OrderProgressDialog from './components/OrderProgressDialog.vue';
 import OrdersTable from './components/OrdersTable.vue';
 import SummaryStrip from './components/SummaryStrip.vue';
 import { useAuthStore } from './stores/auth';
@@ -67,6 +68,7 @@ const isCreateOpen = ref(false);
 const dropTarget = ref<Order | null>(null);
 const completeTarget = ref<Order | null>(null);
 const documentTarget = ref<Order | null>(null);
+const progressTarget = ref<Order | null>(null);
 const activeFilter = ref<OrderFilter>('all');
 const advancedFilters = ref<AdvancedOrderFilters>(createEmptyAdvancedFilters());
 const orderToolsOpen = ref(false);
@@ -75,6 +77,7 @@ let createTrigger: HTMLElement | null = null;
 let dropTrigger: HTMLElement | null = null;
 let completeTrigger: HTMLElement | null = null;
 let documentTrigger: HTMLElement | null = null;
+let progressTrigger: HTMLElement | null = null;
 
 const showLogin = computed(() => auth.status === 'login-required');
 const isInitialLoading = computed(
@@ -152,6 +155,8 @@ watch(
       completeTrigger = null;
       documentTarget.value = null;
       documentTrigger = null;
+      progressTarget.value = null;
+      progressTrigger = null;
     }
   },
 );
@@ -244,7 +249,8 @@ function handleShortcutKeydown(event: KeyboardEvent): void {
     isCreateOpen.value ||
     completeTarget.value ||
     dropTarget.value ||
-    documentTarget.value
+    documentTarget.value ||
+    progressTarget.value
   ) {
     return;
   }
@@ -322,6 +328,26 @@ function handleDocumentOpenChange(value: boolean): void {
 
 function handleDocumentUpdated(order: Order): void {
   documentTarget.value = order;
+}
+
+function openProgressDialog(order: Order): void {
+  progressTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  progressTarget.value = order;
+}
+
+function handleProgressOpenChange(value: boolean): void {
+  if (value) return;
+  progressTarget.value = null;
+  const trigger = progressTrigger;
+  progressTrigger = null;
+  void nextTick(() => {
+    if (trigger?.isConnected) trigger.focus();
+    else headerRef.value?.focusCreateButton();
+  });
+}
+
+function handleProgressUpdated(order: Order): void {
+  progressTarget.value = order;
 }
 
 function handleVisibilityChange(): void {
@@ -558,6 +584,7 @@ onBeforeUnmount(() => {
               :sort-field="orders.sortField"
               :sort-direction="orders.sortDirection"
               @advance="handleAdvance"
+              @progress="openProgressDialog"
               @drop="openDropDialog"
               @open-document="openDocumentDialog"
               @sort="handleHeaderSort"
@@ -571,6 +598,7 @@ onBeforeUnmount(() => {
               :today="today"
               :loading="isInitialLoading"
               @advance="handleAdvance"
+              @progress="openProgressDialog"
               @drop="openDropDialog"
               @open-document="openDocumentDialog"
             />
@@ -601,6 +629,11 @@ onBeforeUnmount(() => {
 
     <DropOrderDialog :order="dropTarget" @update:open="handleDropOpenChange" />
     <CompleteOrderDialog :order="completeTarget" @update:open="handleCompleteOpenChange" />
+    <OrderProgressDialog
+      :order="progressTarget"
+      @update:open="handleProgressOpenChange"
+      @updated="handleProgressUpdated"
+    />
     <OrderDocumentDialog
       :order="documentTarget"
       @update:open="handleDocumentOpenChange"

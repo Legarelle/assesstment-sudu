@@ -12,6 +12,7 @@ vi.mock('./api/orders', () => ({
   fetchOrderHistory: vi.fn(),
   createOrder: vi.fn(),
   updateOrderStatus: vi.fn(),
+  addOrderProgress: vi.fn(),
   dropOrder: vi.fn(),
   extractOrderDocument: vi.fn(),
   attachOrderDocument: vi.fn(),
@@ -30,12 +31,17 @@ function deferred<T>() {
 }
 
 function makeOrder(overrides: Partial<Order> = {}): Order {
+  const quantity = overrides.quantity ?? 40;
+  const status = overrides.status ?? 'In Progress';
   return {
     id: 'PO-0002',
     productName: 'Hydraulic Valve Assembly',
-    quantity: 40,
+    quantity,
+    completedQuantity: status === 'Completed' ? quantity : 0,
+    remainingQuantity: status === 'Completed' ? 0 : quantity,
+    progressUpdates: [],
     unit: 'boxes',
-    status: 'In Progress',
+    status,
     dueDate: '2026-05-10',
     createdAt: '2026-05-01T08:00:00.000Z',
     updatedAt: '2026-05-01T08:00:00.000Z',
@@ -103,8 +109,13 @@ describe('App', () => {
   });
 
   it('confirms before completing an order and keeps it in progress when cancelled', async () => {
-    const order = makeOrder();
-    const completed = makeOrder({ status: 'Completed', completedBy: 'manager' });
+    const order = makeOrder({ completedQuantity: 40, remainingQuantity: 0 });
+    const completed = makeOrder({
+      status: 'Completed',
+      completedQuantity: 40,
+      remainingQuantity: 0,
+      completedBy: 'manager',
+    });
     vi.mocked(ordersApi.fetchOrders).mockResolvedValue([order]);
     vi.mocked(ordersApi.updateOrderStatus).mockResolvedValue(completed);
     const { wrapper } = await mountApp();

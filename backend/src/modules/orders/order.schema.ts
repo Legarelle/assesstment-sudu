@@ -40,10 +40,22 @@ export interface OrderAttachment {
   updatedAt: string;
 }
 
+export interface OrderProgressUpdate {
+  id: number;
+  quantityCompleted: number;
+  completedQuantity: number;
+  remainingQuantity: number;
+  createdAt: string;
+  createdBy: string;
+}
+
 export interface Order {
   id: string;
   productName: string;
   quantity: number;
+  completedQuantity: number;
+  remainingQuantity: number;
+  progressUpdates: OrderProgressUpdate[];
   unit: OrderUnit;
   status: OrderStatus;
   dueDate: string;
@@ -109,6 +121,16 @@ export const updateOrderStatusSchema = z.object({
   }),
 });
 
+export const recordOrderProgressSchema = z.object({
+  quantityCompleted: z
+    .number({ message: 'Quantity completed must be a positive whole number.' })
+    .int({ message: 'Quantity completed must be a positive whole number.' })
+    .positive({ message: 'Quantity completed must be a positive whole number.' })
+    .max(MAX_QUANTITY, {
+      message: `Quantity completed must be ${MAX_QUANTITY.toLocaleString('en-US')} or less.`,
+    }),
+});
+
 function fieldFromIssue(issue: z.core.$ZodIssue): string {
   const first = issue.path[0];
   return first === undefined ? 'body' : String(first);
@@ -127,6 +149,11 @@ function friendlyMessage(field: string, issue: z.core.$ZodIssue): string {
         return `Quantity must be ${MAX_QUANTITY.toLocaleString('en-US')} or less.`;
       }
       return 'Quantity must be a positive whole number.';
+    case 'quantityCompleted':
+      if (issue.code === 'too_big') {
+        return `Quantity completed must be ${MAX_QUANTITY.toLocaleString('en-US')} or less.`;
+      }
+      return 'Quantity completed must be a positive whole number.';
     case 'unit':
       return `Unit must be one of: ${ORDER_UNITS.join(', ')}.`;
     case 'dueDate':

@@ -66,6 +66,16 @@ describe('Order attribution (who did what)', () => {
       updatedAt: '2026-05-01T10:00:00.000Z',
     });
 
+    const progress = await request(ctx.app)
+      .post('/api/orders/PO-0001/progress')
+      .set('Authorization', `Bearer ${alice}`)
+      .send({ quantityCompleted: 12 });
+    expect(progress.status).toBe(200);
+    expect(progress.body.data.progressUpdates[0]).toMatchObject({
+      quantityCompleted: 12,
+      createdBy: 'alice',
+    });
+
     ctx.setNow('2026-05-01T11:00:00.000Z');
     const completed = await request(ctx.app)
       .patch('/api/orders/PO-0001')
@@ -122,6 +132,11 @@ describe('Order attribution (who did what)', () => {
         .patch('/api/orders/PO-0001')
         .send({ status: 'In Progress' });
       expect(started.body.data.startedBy).toBe('local');
+
+      const progress = await request(open.app)
+        .post('/api/orders/PO-0001/progress')
+        .send({ quantityCompleted: 4 });
+      expect(progress.body.data.progressUpdates[0].createdBy).toBe('local');
 
       const completed = await request(open.app)
         .patch('/api/orders/PO-0001')

@@ -122,6 +122,9 @@ describe('POST /api/orders/:id/drop and GET /api/orders/history', () => {
     const completedId = await createOrder(ctx, 'Completed');
     await request(ctx.app).patch(`/api/orders/${inProgressId}`).send({ status: 'In Progress' });
     await request(ctx.app).patch(`/api/orders/${completedId}`).send({ status: 'In Progress' });
+    await request(ctx.app)
+      .post(`/api/orders/${completedId}/progress`)
+      .send({ quantityCompleted: 10 });
     await request(ctx.app).patch(`/api/orders/${completedId}`).send({ status: 'Completed' });
 
     expect((await request(ctx.app).post(`/api/orders/${inProgressId}/drop`)).status).toBe(200);

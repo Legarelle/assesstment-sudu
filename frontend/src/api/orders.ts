@@ -35,6 +35,17 @@ export async function updateOrderStatus(id: string, status: OrderStatus): Promis
   return response.data;
 }
 
+export async function addOrderProgress(id: string, quantityCompleted: number): Promise<Order> {
+  const response = await apiRequest<OrderResponse>(
+    `/api/orders/${encodeURIComponent(id)}/progress`,
+    {
+      method: 'POST',
+      body: { quantityCompleted },
+    },
+  );
+  return response.data;
+}
+
 export async function dropOrder(id: string): Promise<Order> {
   const response = await apiRequest<OrderResponse>(`/api/orders/${encodeURIComponent(id)}/drop`, {
     method: 'POST',

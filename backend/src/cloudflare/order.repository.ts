@@ -1,6 +1,11 @@
 import type { CreateOrderRecord, OrderRepository } from '../modules/orders/order.repository.js';
 import type { AcceptedDocumentMimeType } from '../modules/orders/documentTypes.js';
-import type { Order, OrderStatus, OrderUnit } from '../modules/orders/order.schema.js';
+import type {
+  Order,
+  OrderProgressUpdate,
+  OrderStatus,
+  OrderUnit,
+} from '../modules/orders/order.schema.js';
 import type { D1Database } from './d1.types.js';
 
 interface OrderRow {
@@ -23,12 +28,20 @@ interface OrderRow {
   attachment_updated_at: string | null;
 }
 
+interface OrderProgressRow {
+  id: number;
+  order_id: string;
+  quantity_completed: number;
+  created_at: string;
+  created_by: string;
+}
+
 const ORDER_COLUMNS =
   'o.id, o.product_name, o.quantity, o.unit, o.status, o.due_date, o.created_at, o.updated_at, o.created_by, o.started_by, o.completed_by, o.dropped_by, o.dropped_at, a.file_name AS attachment_file_name, a.mime_type AS attachment_mime_type, a.size_bytes AS attachment_size_bytes, a.updated_at AS attachment_updated_at';
 
 const ORDER_SOURCE = 'orders o LEFT JOIN order_attachments a ON a.order_id = o.id';
 
-function toOrder(row: OrderRow): Order {
+function toOrder(row: OrderRow, progressRows: OrderProgressRow[] = []): Order {
   const attachment =
     row.attachment_file_name !== null &&
     row.attachment_mime_type !== null &&
@@ -41,10 +54,27 @@ function toOrder(row: OrderRow): Order {
           updatedAt: row.attachment_updated_at,
         }
       : null;
+  let completedQuantity = 0;
+  const progressUpdates: OrderProgressUpdate[] = progressRows.map((progress) => {
+    completedQuantity += progress.quantity_completed;
+    return {
+      id: progress.id,
+      quantityCompleted: progress.quantity_completed,
+      completedQuantity,
+      remainingQuantity: Math.max(0, row.quantity - completedQuantity),
+      createdAt: progress.created_at,
+      createdBy: progress.created_by,
+    };
+  });
+  if (row.status === 'Completed') completedQuantity = row.quantity;
+  completedQuantity = Math.min(row.quantity, completedQuantity);
   return {
     id: row.id,
     productName: row.product_name,
     quantity: row.quantity,
+    completedQuantity,
+    remainingQuantity: row.quantity - completedQuantity,
+    progressUpdates,
     unit: row.unit,
     status: row.status,
     dueDate: row.due_date,
@@ -59,12 +89,33 @@ function toOrder(row: OrderRow): Order {
   };
 }
 
+function groupProgress(rows: OrderProgressRow[]): Map<string, OrderProgressRow[]> {
+  const grouped = new Map<string, OrderProgressRow[]>();
+  for (const row of rows) {
+    const updates = grouped.get(row.order_id) ?? [];
+    updates.push(row);
+    grouped.set(row.order_id, updates);
+  }
+  return grouped;
+}
+
 async function selectOrder(db: D1Database, id: string): Promise<Order | undefined> {
   const row = await db
     .prepare(`SELECT ${ORDER_COLUMNS} FROM ${ORDER_SOURCE} WHERE o.id = ?`)
     .bind(id)
     .first<OrderRow>();
-  return row ? toOrder(row) : undefined;
+  if (!row) return undefined;
+  const progressResult = await db
+    .prepare(
+      `SELECT id, order_id, quantity_completed, created_at, created_by
+         FROM order_progress WHERE order_id = ? ORDER BY id ASC`,
+    )
+    .bind(id)
+    .all<OrderProgressRow>();
+  if (!progressResult.success) {
+    throw new Error(progressResult.error ?? `Could not read progress for D1 order ${id}.`);
+  }
+  return toOrder(row, progressResult.results ?? []);
 }
 
 export function createD1OrderRepository(db: D1Database): OrderRepository {
@@ -76,7 +127,20 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
         )
         .all<OrderRow>();
       if (!result.success) throw new Error(result.error ?? 'Could not list D1 orders.');
-      return (result.results ?? []).map(toOrder);
+      const progressResult = await db
+        .prepare(
+          `SELECT p.id, p.order_id, p.quantity_completed, p.created_at, p.created_by
+             FROM order_progress p
+             JOIN orders o ON o.id = p.order_id
+            WHERE o.dropped_at IS NULL
+            ORDER BY p.id ASC`,
+        )
+        .all<OrderProgressRow>();
+      if (!progressResult.success) {
+        throw new Error(progressResult.error ?? 'Could not list D1 order progress.');
+      }
+      const groupedProgress = groupProgress(progressResult.results ?? []);
+      return (result.results ?? []).map((row) => toOrder(row, groupedProgress.get(row.id) ?? []));
     },
 
     async listHistory() {
@@ -86,7 +150,20 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
         )
         .all<OrderRow>();
       if (!result.success) throw new Error(result.error ?? 'Could not list D1 order history.');
-      return (result.results ?? []).map(toOrder);
+      const progressResult = await db
+        .prepare(
+          `SELECT p.id, p.order_id, p.quantity_completed, p.created_at, p.created_by
+             FROM order_progress p
+             JOIN orders o ON o.id = p.order_id
+            WHERE o.dropped_at IS NOT NULL
+            ORDER BY p.id ASC`,
+        )
+        .all<OrderProgressRow>();
+      if (!progressResult.success) {
+        throw new Error(progressResult.error ?? 'Could not list D1 order history progress.');
+      }
+      const groupedProgress = groupProgress(progressResult.results ?? []);
+      return (result.results ?? []).map((row) => toOrder(row, groupedProgress.get(row.id) ?? []));
     },
 
     findById(id) {
@@ -143,6 +220,29 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
       return selectOrder(db, id);
     },
 
+    async recordProgressIfWithinRemaining(id, quantityCompleted, createdAt, createdBy) {
+      const result = await db
+        .prepare(
+          `INSERT INTO order_progress (order_id, quantity_completed, created_at, created_by)
+           SELECT ?, ?, ?, ?
+            WHERE EXISTS (
+              SELECT 1
+                FROM orders o
+               WHERE o.id = ?
+                 AND o.status = 'In Progress'
+                 AND o.dropped_at IS NULL
+                 AND ? <= o.quantity - COALESCE(
+                   (SELECT SUM(quantity_completed) FROM order_progress WHERE order_id = o.id),
+                   0
+                 )
+            )`,
+        )
+        .bind(id, quantityCompleted, createdAt, createdBy, id, quantityCompleted)
+        .run();
+      if (!result.success) throw new Error(result.error ?? 'Could not record D1 order progress.');
+      return result.meta.changes === 1;
+    },
+
     async dropIfActive(id, droppedBy, droppedAt) {
       const result = await db
         .prepare(
@@ -169,6 +269,7 @@ export function createD1OrderRepository(db: D1Database): OrderRepository {
       const results = await db.batch([
         db.prepare('DELETE FROM order_attachment_chunks'),
         db.prepare('DELETE FROM order_attachments'),
+        db.prepare('DELETE FROM order_progress'),
         db.prepare('DELETE FROM orders'),
         db.prepare(`UPDATE sequences SET value = 0 WHERE name = 'orders'`),
       ]);

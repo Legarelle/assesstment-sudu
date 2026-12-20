@@ -28,6 +28,19 @@ CREATE TABLE IF NOT EXISTS order_attachment_chunks (
 );
 `;
 
+export const ORDER_PROGRESS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS order_progress (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id           TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  quantity_completed INTEGER NOT NULL CHECK (quantity_completed > 0),
+  created_at         TEXT NOT NULL,
+  created_by         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_progress_order_id_id
+  ON order_progress (order_id, id);
+`;
+
 export const ORDERS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS orders (
   id           TEXT PRIMARY KEY,
@@ -82,4 +95,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_provider
 ${ORDER_ATTACHMENTS_TABLE_SQL}
 
 ${ORDER_ATTACHMENT_CHUNKS_TABLE_SQL}
+
+${ORDER_PROGRESS_TABLE_SQL}
 `;

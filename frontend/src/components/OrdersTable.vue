@@ -30,6 +30,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   advance: [payload: { id: string; nextStatus: OrderStatus }];
+  progress: [order: Order];
   drop: [order: Order];
   openDocument: [order: Order];
   sort: [field: SortField];
@@ -107,6 +108,11 @@ function onAdvance(order: Order): void {
   const action = getNextAction(order.status);
   if (!action || isPending(order.id)) return;
   emit('advance', { id: order.id, nextStatus: action.nextStatus });
+}
+
+function onProgress(order: Order): void {
+  if (isPending(order.id)) return;
+  emit('progress', order);
 }
 
 function onDrop(order: Order): void {
@@ -355,7 +361,16 @@ function onDrop(order: Order): void {
             <td class="cell-product">
               <span class="product-name" :title="order.productName">{{ order.productName }}</span>
             </td>
-            <td class="cell-num cell-qty">{{ formatQuantity(order.quantity, order.unit) }}</td>
+            <td class="cell-num cell-qty">
+              <span>{{ formatQuantity(order.quantity, order.unit) }}</span>
+              <span
+                v-if="order.status === 'In Progress'"
+                class="cell-qty__progress"
+                :aria-label="`${formatQuantity(order.completedQuantity, order.unit)} done; ${formatQuantity(order.remainingQuantity, order.unit)} left`"
+              >
+                {{ order.completedQuantity }} done · {{ order.remainingQuantity }} left
+              </span>
+            </td>
             <td class="cell-status">
               <StatusPill :status="order.status" />
             </td>
@@ -389,7 +404,7 @@ function onDrop(order: Order): void {
             <td class="cell-action">
               <div class="row-actions">
                 <button
-                  v-if="getNextAction(order.status)"
+                  v-if="order.status === 'Pending'"
                   type="button"
                   class="btn btn--sm row-actions__primary"
                   :class="actionClass(order)"
@@ -402,9 +417,48 @@ function onDrop(order: Order): void {
                   {{ actionText(order) }}
                 </button>
                 <button
+                  v-if="order.status === 'In Progress'"
+                  type="button"
+                  class="btn btn--sm row-actions__primary btn--secondary"
+                  :disabled="isPending(order.id)"
+                  :aria-busy="isPending(order.id) ? 'true' : undefined"
+                  :aria-label="
+                    order.remainingQuantity > 0
+                      ? `Log progress for order ${order.id}; ${formatQuantity(order.remainingQuantity, order.unit)} left`
+                      : `View progress timeline for order ${order.id}`
+                  "
+                  :title="`${formatQuantity(order.remainingQuantity, order.unit)} left`"
+                  @click="onProgress(order)"
+                >
+                  <span v-if="isPending(order.id)" class="spinner" aria-hidden="true"></span>
+                  {{
+                    isPending(order.id)
+                      ? 'Saving…'
+                      : order.remainingQuantity > 0
+                        ? 'Log progress'
+                        : 'View progress'
+                  }}
+                </button>
+                <button
+                  v-if="order.status === 'In Progress' && order.remainingQuantity === 0"
+                  type="button"
+                  class="btn btn--sm row-actions__primary btn--success"
+                  :disabled="isPending(order.id)"
+                  :aria-busy="isPending(order.id) ? 'true' : undefined"
+                  :aria-label="actionAriaLabel(order)"
+                  @click="onAdvance(order)"
+                >
+                  <span v-if="isPending(order.id)" class="spinner" aria-hidden="true"></span>
+                  {{ actionText(order) }}
+                </button>
+                <button
                   type="button"
                   class="btn btn--sm row-actions__drop"
-                  :class="{ 'row-actions__drop--solo': !getNextAction(order.status) }"
+                  :class="{
+                    'row-actions__drop--solo':
+                      order.status === 'Completed' ||
+                      (order.status === 'In Progress' && order.remainingQuantity > 0),
+                  }"
                   :disabled="isPending(order.id)"
                   :aria-label="`Drop order ${order.id} to history`"
                   @click="onDrop(order)"
@@ -668,7 +722,17 @@ function onDrop(order: Order): void {
   font-family: var(--font-mono);
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
+}
+
+.cell-qty__progress {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 450;
 }
 
 .cell-priority {

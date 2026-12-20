@@ -502,6 +502,16 @@ app.post('/api/orders', async (context) => {
   return context.json({ data: order }, 201);
 });
 
+app.post('/api/orders/:id/progress', async (context) => {
+  const services = context.get('services');
+  const order = await services.orders.addOrderProgress(
+    context.req.param('id'),
+    await readJsonBody(context.req.raw, services.jsonBodyLimit),
+    context.get('actor'),
+  );
+  return context.json({ data: order });
+});
+
 app.patch('/api/orders/:id', async (context) => {
   const services = context.get('services');
   const order = await services.orders.updateOrderStatus(

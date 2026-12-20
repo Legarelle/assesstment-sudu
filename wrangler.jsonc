@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "sudu-production-order-dashboard",
+  "name": "assesstment-sudu",
   "main": "./backend/src/cloudflare/worker.ts",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["nodejs_compat"],

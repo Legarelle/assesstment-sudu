@@ -100,6 +100,7 @@ export async function seedDemoData(
       await service.updateOrderStatus(order.id, { status: 'In Progress' }, 'system');
     }
     if (demo.progress === 'Completed') {
+      await service.addOrderProgress(order.id, { quantityCompleted: demo.quantity }, 'system');
       clockTime = new Date(createdTime.getTime() + 2 * MILLISECONDS_PER_DAY);
       await service.updateOrderStatus(order.id, { status: 'Completed' }, 'system');
     }

@@ -16,6 +16,7 @@ The dashboard turns the basic production-order workflow into a clear, responsive
 - **Sort and filter the queue:** click any table header to sort ascending, then descending. The Sort & filter panel adds column sorting plus filters for product name, status, quantity limit with selectable units, and minimum priority score; active filters appear as removable chips.
 - **See what needs attention:** summary cards show overdue and upcoming orders and provide quick filters.
 - **Create orders:** enter a product, quantity, unit, and due date. Client-side feedback helps, while the API validates every request before it is saved.
+- **Track work by shift:** log quantity increments while an order is In Progress, review its dated production timeline, and see completed and remaining totals. An order cannot be completed until its full quantity is recorded.
 - **Advance work safely:** move orders from Pending to In Progress, then to Completed. Completion requires confirmation; invalid transitions are rejected by the backend.
 - **Keep a record:** dropped orders move to a separate, paginated history view rather than disappearing.
 - **Attach reference documents:** add a PDF or image to an order from the create form or by clicking the paperclip icon beside any order. Orders with a document show a highlighted icon that opens an image or PDF preview popup, where the file can be replaced or removed.
@@ -29,7 +30,7 @@ The priority score is a deterministic heuristic based on order quantity and due-
 
 | Production dashboard                                            | Mobile dashboard                                           |
 | --------------------------------------------------------------- | ---------------------------------------------------------- |
-| ![Production dashboard](docs/screenshots/dashboard-desktop.png) | ![Mobile dashboard](docs/screenshots/dashboard-mobile.png) |
+| ![Production dashboard showing shift progress and its timeline](docs/screenshots/dashboard-desktop.png) | ![Mobile dashboard](docs/screenshots/dashboard-mobile.png) |
 
 | Sign-in                                       | Create-order dialog                                              |
 | --------------------------------------------- | ---------------------------------------------------------------- |
@@ -140,6 +141,7 @@ When authentication is configured, order endpoints require a Bearer token. Reque
 | `GET`    | `/api/orders`                        | List active orders.                                   |
 | `GET`    | `/api/orders/history`                | List dropped orders for the history view.             |
 | `POST`   | `/api/orders`                        | Create a Pending order.                               |
+| `POST`   | `/api/orders/:id/progress`           | Record an In Progress quantity increment.             |
 | `PATCH`  | `/api/orders/:id`                    | Advance an order's status.                            |
 | `POST`   | `/api/orders/:id/drop`               | Move an order to history.                             |
 | `POST`   | `/api/orders/extract`                | Extract order details from an uploaded document.      |
@@ -147,7 +149,7 @@ When authentication is configured, order endpoints require a Bearer token. Reque
 | `GET`    | `/api/orders/:id/attachment`         | Open or download an order's attached document.        |
 | `DELETE` | `/api/orders/:id/attachment`         | Remove an order's attached document.                  |
 
-The API validates positive integer quantities, supported units, real calendar dates, and allowed status transitions. Errors use a consistent JSON shape with an error code and, for validation failures, field-level details.
+The API validates positive integer quantities, supported units, real calendar dates, progress increments that do not exceed the remaining quantity, and allowed status transitions. Orders can only move to Completed when no quantity remains. Errors use a consistent JSON shape with an error code and, for validation failures, field-level details.
 
 Order attachments accept `application/pdf`, `image/png`, `image/jpeg`, and `image/webp` up to `DOCUMENT_UPLOAD_MAX_BYTES`. Upload raw file bytes with the document's `Content-Type` and an optional `fileName` query parameter; the response returns the updated order with its attachment metadata. Dropped orders keep their document viewable but reject attachment changes.
 
